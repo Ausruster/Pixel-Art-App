@@ -583,10 +583,17 @@ function exportDialog(){const P=S.proj;let kind=P.frames.length>1?'sheet':'frame
   const colsIn=el('input',{className:'in',id:'excols',type:'number',min:1,max:P.frames.length,value:cols,on:{input:e=>{cols=clamp(+e.target.value|0||1,1,P.frames.length);upd()}}});
   const colsWrap=el('div',{},...field('Frames pro Zeile',colsIn));
   const scaleWrap=el('div',{},el('label',{className:'f',textContent:'Vergrößerung'}),seg([[1,'1× (Original)'],[2,'2×'],[4,'4×'],[8,'8×']],1,v=>{scale=+v;upd()}));
-  const saveB=el('button',{className:'b pri',textContent:'Speichern',on:{click:()=>{
+  const saveB=el('button',{className:'b ghost',textContent:'Speichern',on:{click:()=>{
    if(!blob)return;
    if(!dl){if(window.claude){toast('Speichern geht in dieser Ansicht nicht. Bild gedrückt halten oder Rechtsklick › Bild speichern.');return}const u=URL.createObjectURL(blob);const a=el('a',{href:u,download:fname});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Gespeichert in Downloads');return}
    dl.save({filename:fname,data:blob}).then(()=>toast('Gespeichert')).catch(e=>{const c=e&&e.code;if(c==='declined')return;toast(c==='host_unavailable'?'Diese App kann keine Dateien speichern. Öffne die Seite im Browser.':c==='rate_limited'?'Kurz warten und nochmal versuchen':'Speichern war nicht möglich')})}}});
+  const canShareFiles=()=>{try{return!window.claude&&!!navigator.canShare&&navigator.canShare({files:[new File([new Blob(['x'],{type:'image/png'})],'t.png',{type:'image/png'})]})}catch(e){return false}};
+  const shareB=el('button',{className:'b pri',textContent:'Teilen / An PC senden',on:{click:()=>{
+   if(!blob)return;const type=fname.endsWith('.json')?'application/json':'image/png';const f=new File([blob],fname,{type});
+   let ok=false;try{ok=navigator.canShare({files:[f]})}catch(e){}
+   if(!ok){toast('Dieser Dateityp lässt sich hier nicht teilen, bitte Speichern nutzen');return}
+   navigator.share({files:[f],title:fname}).then(()=>toast('Geteilt')).catch(e=>{if(e&&e.name==='AbortError')return;toast('Teilen war nicht möglich')})}}});
+  if(!canShareFiles())shareB.hidden=true;
   function upd(){blob=null;colsWrap.hidden=kind!=='sheet';scaleWrap.hidden=kind==='json';
    if(kind==='json'){const txt=JSON.stringify({pixelwerk:1,...serialize(P)});blob=new Blob([txt],{type:'application/json'});fname=safeName(P.name)+'.pixelwerk.json';prev.replaceChildren(el('p',{className:'mute',textContent:'Projektdatei mit allen Frames und Ebenen, '+Math.ceil(txt.length/1024)+' KB. Über Projekte › Projektdatei öffnen wieder ladbar.'}));info.textContent='';return}
    const c=buildSheet(kind,scale,cols);fname=safeName(P.name)+(kind==='sheet'?'_sheet_'+P.frames.length+'f':'_f'+(S.frame+1))+(scale>1?'_'+scale+'x':'')+'.png';
@@ -594,7 +601,7 @@ function exportDialog(){const P=S.proj;let kind=P.frames.length>1?'sheet':'frame
    info.textContent=c.width+' × '+c.height+' px'+(kind==='sheet'?', '+P.frames.length+' Frames à '+P.w+' × '+P.h+' px. In Pixelorama als Spritesheet importieren: '+Math.min(cols,P.frames.length)+' horizontal, '+Math.ceil(P.frames.length/cols)+' vertikal.':'');
    c.toBlob(b=>{blob=b},'image/png')}
   m.append(seg([['frame','Aktueller Frame'],['sheet','Alle Frames (Spritesheet)'],['json','Projektdatei']],kind,v=>{kind=v;upd()}),scaleWrap,colsWrap,prev,info,
-   el('div',{className:'row'},saveB,el('button',{className:'b ghost',textContent:'Schließen',on:{click:closeModal}})));
+   el('div',{className:'row'},shareB,saveB,el('button',{className:'b ghost',textContent:'Schließen',on:{click:closeModal}})),shareB.hidden?null:el('p',{className:'mute',textContent:'Teilen öffnet das Teilen-Menü des Tablets, zum Beispiel für Quick Share an den PC, Google Drive oder Mail an dich selbst.'}));
   upd()})}
 
 /* ---------- import ---------- */
