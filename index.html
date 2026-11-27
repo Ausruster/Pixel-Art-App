@@ -325,7 +325,7 @@ function begin(p,e){
 }
 function addPt(p){const pts=st.pts,last=pts[pts.length-1];const seg=last?line(last.x,last.y,p.x,p.y).slice(1):[p];
  for(const q of seg){pts.push(q);stamp(st.a,q.x,q.y,st.col);
-  if(S.pp&&S.size===1&&pts.length>=3){const A=pts[pts.length-3],B=pts[pts.length-2],C=pts[pts.length-1];
+  if(S.pp&&S.size===1&&st.tool==='pencil'&&pts.length>=3){const A=pts[pts.length-3],B=pts[pts.length-2],C=pts[pts.length-1];
    if((A.x===B.x||A.y===B.y)&&(C.x===B.x||C.y===B.y)&&A.x!==C.x&&A.y!==C.y){sym(B.x,B.y,(x,y)=>cpPx(st.a,st.before,x,y));pts.splice(pts.length-2,1)}}}}
 function moveStroke(p){const t=st.tool;if(t==='picker'){pick(p);return}
  if(t==='pencil'||t==='eraser'){if(!inArea(p))return;const L=st.pts[st.pts.length-1];if(L&&L.x===p.x&&L.y===p.y)return;addPt(p)}
