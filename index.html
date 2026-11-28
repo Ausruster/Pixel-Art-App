@@ -351,16 +351,23 @@ function afterEdit(){thumb(S.frame);layerThumbs();scheduleSave();req()}
 function needSel(){if(!S.sel){toast('Erst mit Lasso oder Rechteck etwas auswählen');return false}return true}
 function copySel(cut){if(S.float||!needSel())return;if(cut&&!S.proj.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}S.clip=grab();if(cut){pushUndo();clearMasked();afterEdit()}toast(cut?'Ausgeschnitten':'Kopiert, jetzt Ebene oder Frame wechseln und Einfügen');updSelBar()}
 function delSel(){if(S.float||!needSel())return;pushUndo();clearMasked();afterEdit()}
+function mkFloat(o){o.base={w:o.w,h:o.h,d:o.d.slice()};o.angle=0;return floatCanvas(o)}
 function floatCanvas(f){const c=document.createElement('canvas');c.width=f.w;c.height=f.h;c.getContext('2d').putImageData(new ImageData(f.d,f.w,f.h),0,0);f.c=c;return f}
 function pasteClip(){const P=S.proj,c=S.clip;if(!c||S.float)return;let x=c.x,y=c.y;if(x+c.w>P.w||y+c.h>P.h){x=Math.max(0,Math.floor((P.w-c.w)/2));y=Math.max(0,Math.floor((P.h-c.h)/2))}
- S.float=floatCanvas({w:c.w,h:c.h,d:c.d.slice(),x,y,lifted:false});S.sel=null;updSelBar();req();toast('Mit Stift oder Finger an die richtige Stelle ziehen, dann Fertig')}
-function liftSel(){S.clip=S.clip||null;const g=grab();pushUndo();clearMasked();S.float=floatCanvas({...g,lifted:true});S.sel=null;afterEdit();updSelBar()}
+ S.float=mkFloat({w:c.w,h:c.h,d:c.d.slice(),x,y,lifted:false});S.sel=null;updSelBar();req();toast('Mit Stift oder Finger an die richtige Stelle ziehen, dann Fertig')}
+function liftSel(){S.clip=S.clip||null;const g=grab();pushUndo();clearMasked();S.float=mkFloat({...g,lifted:true});S.sel=null;afterEdit();updSelBar()}
 function commitFloat(){const f=S.float,P=S.proj;if(!f)return;if(!P.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}
  if(!f.lifted)pushUndo();const a=cur(),m=new Uint8Array(P.w*P.h);
  for(let y=0;y<f.h;y++)for(let x=0;x<f.w;x++){const sI=(y*f.w+x)*4;if(!f.d[sI+3])continue;const tx=f.x+x,ty=f.y+y;if(tx<0||ty<0||tx>=P.w||ty>=P.h)continue;const i=ty*P.w+tx;a.set(f.d.subarray(sI,sI+4),i*4);m[i]=1}
  markDirty(a);S.float=null;S.sel=makeSel(m);afterEdit();updSelBar()}
 function cancelFloat(){const f=S.float;if(!f)return;S.float=null;if(f.lifted&&U.length){applySnap(U.pop());afterStruct()}updSelBar();req()}
-function flipFloat(hz){const f=S.float;if(!f)return;const d=new Uint8ClampedArray(f.d.length);for(let y=0;y<f.h;y++)for(let x=0;x<f.w;x++){const tx=hz?f.w-1-x:x,ty=hz?y:f.h-1-y;d.set(f.d.subarray((y*f.w+x)*4,(y*f.w+x)*4+4),(ty*f.w+tx)*4)}f.d=d;floatCanvas(f);req()}
+function renderFloat(f){const b=f.base,cx=f.x+f.w/2,cy=f.y+f.h/2,a=f.angle*Math.PI/180,c=Math.cos(a),sn=Math.sin(a);
+ const r6=v=>Math.round(v*1e6)/1e6,W=Math.max(1,Math.ceil(r6(Math.abs(b.w*c)+Math.abs(b.h*sn)))),H=Math.max(1,Math.ceil(r6(Math.abs(b.w*sn)+Math.abs(b.h*c))));
+ const d=new Uint8ClampedArray(W*H*4);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const dx=x+.5-W/2,dy=y+.5-H/2,sx=Math.floor(r6(c*dx+sn*dy+b.w/2)),sy=Math.floor(r6(-sn*dx+c*dy+b.h/2));if(sx<0||sy<0||sx>=b.w||sy>=b.h)continue;const i=(sy*b.w+sx)*4;if(b.d[i+3])d.set(b.d.subarray(i,i+4),(y*W+x)*4)}
+ f.w=W;f.h=H;f.d=d;f.x=Math.round(cx-W/2);f.y=Math.round(cy-H/2);floatCanvas(f);req()}
+function rotateFloat(deg){const f=S.float;if(!f)return;f.angle=((f.angle+deg)%360+360)%360;renderFloat(f);updSelBar()}
+function flipFloat(hz){const f=S.float;if(!f)return;const b=f.base,d=new Uint8ClampedArray(b.d.length);for(let y=0;y<b.h;y++)for(let x=0;x<b.w;x++){const tx=hz?b.w-1-x:x,ty=hz?y:b.h-1-y;d.set(b.d.subarray((y*b.w+x)*4,(y*b.w+x)*4+4),(ty*b.w+tx)*4)}b.d=d;f.angle=(360-f.angle)%360;renderFloat(f);updSelBar()}
 function selectAll(){if(S.float)return;const P=S.proj;S.sel=makeSel(new Uint8Array(P.w*P.h).fill(1));updSelBar();req()}
 function clearSel(){S.sel=null;updSelBar();req()}
 function updSelBar(){const bar=$('#selbar');const B=(t,f,pri)=>el('button',{className:'b '+(pri?'pri':'ghost'),textContent:t,on:{click:f}});const it=[];
@@ -368,8 +375,8 @@ function updSelBar(){const bar=$('#selbar');const B=(t,f,pri)=>el('button',{clas
  if(S.ol){const o=S.ol,T=(t,on,f)=>el('button',{className:'b '+(on?'on':'ghost'),textContent:t,on:{click:f}});
   it.push(el('span',{className:'mute',textContent:'Outline',style:'align-self:center;padding:0 6px'}),T('Ohne Ecken',!o.corners,()=>{o.corners=false;S.olCorners=false;applyOutline();updSelBar()}),T('Mit Ecken',o.corners,()=>{o.corners=true;S.olCorners=true;applyOutline();updSelBar()}),T('Alle Frames',o.all,()=>{o.all=!o.all;applyOutline();updSelBar()}),B('Fertig',endOutline,true));
   bar.replaceChildren(...it);bar.hidden=false;return}
- if(S.float)it.push(B('Spiegeln ↔',()=>flipFloat(true)),B('Spiegeln ↕',()=>flipFloat(false)),B('Verwerfen',cancelFloat),B('Fertig',commitFloat,true));
- else{if(S.sel)it.push(B('Kopieren',()=>copySel(false)),B('Ausschneiden',()=>copySel(true)),B('Löschen',delSel));if(S.clip)it.push(B('Einfügen',pasteClip,!S.sel));if(S.sel)it.push(B('Aufheben',clearSel))}
+ if(S.float)it.push(el('span',{className:'mute',textContent:'Drehung '+S.float.angle+'°',style:'align-self:center;padding:0 6px;white-space:nowrap'}),B('↺ 10°',()=>rotateFloat(-10)),B('↻ 10°',()=>rotateFloat(10)),B('↻ 90°',()=>rotateFloat(90)),B('Spiegeln ↔',()=>flipFloat(true)),B('Spiegeln ↕',()=>flipFloat(false)),B('Verwerfen',cancelFloat),B('Fertig',commitFloat,true));
+ else{if(S.sel)it.push(B('Bewegen / Drehen',()=>{if(!S.proj.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}liftSel();toast('Ziehen zum Verschieben, unten drehen oder spiegeln, dann Fertig')},true),B('Kopieren',()=>copySel(false)),B('Ausschneiden',()=>copySel(true)),B('Löschen',delSel));if(S.clip)it.push(B('Einfügen',pasteClip,false));if(S.sel)it.push(B('Aufheben',clearSel))}
  bar.replaceChildren(...it);bar.hidden=!it.length}
 
 /* ---------- outline ---------- */
@@ -397,6 +404,8 @@ function begin(p,e){
  const P=S.proj;let tool=S.tool;const base={id:e.pointerId,ptype:e.pointerType,start:p};
  if(S.refEdit&&S.ref){st={...base,tool:'refdrag',f0:toFp(e),rx:S.refX,ry:S.refY};return}
  if(S.float){st={...base,tool:'drag',fx:S.float.x,fy:S.float.y};return}
+ const inSel=S.sel&&p.x>=0&&p.y>=0&&p.x<P.w&&p.y<P.h&&S.sel.mask[p.y*P.w+p.x];
+ if(inSel&&(tool==='lasso'||tool==='select')){if(!P.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}liftSel();st={...base,tool:'drag',fx:S.float.x,fy:S.float.y};return}
  if(tool==='lasso'||tool==='select'){const f=toFp(e);st={...base,tool,pts:[f],moved:false};S.lasso=tool==='lasso'?[f]:null;req();return}
  if(tool==='move'&&S.sel){if(!P.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}liftSel();st={...base,tool:'drag',fx:S.float.x,fy:S.float.y};return}
  if(!inArea(p))return;
@@ -673,12 +682,12 @@ function resizeDialog(){const P=S.proj;let anchor='c';openModal('Leinwand-Größ
    P.frames.forEach(f=>{f.cells=f.cells.map(a=>{const n=newCell(W,H);for(let y=0;y<P.h;y++)for(let x=0;x<P.w;x++){const tx=x+ox,ty=y+oy;if(tx<0||ty<0||tx>=W||ty>=H)continue;const s=(y*P.w+x)*4,d=(ty*W+tx)*4;n[d]=a[s];n[d+1]=a[s+1];n[d+2]=a[s+2];n[d+3]=a[s+3]}return n})});
    P.w=W;P.h=H;S.sel=null;updSelBar();closeModal();fit();afterStruct()}}}),el('button',{className:'b ghost',textContent:'Abbrechen',on:{click:closeModal}})))})}
 
-const VERSION='14 (neue Symbole)';
+const VERSION='15 (Auswahl drehen)';
 function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('p',{className:'mute',textContent:'Version '+VERSION}));m.append(el('dl',{className:'help',html:
  '<dt>Tablet mit Stift</dt><dd>Der Stift malt. Sobald ein Stift erkannt ist, verschieben Finger nur noch die Ansicht, so stört die aufgelegte Hand nicht. Umschalten oben mit „Finger malt / schiebt“.</dd>'+
  '<dt>Gesten</dt><dd>Zwei Finger: zoomen und verschieben. Zwei Finger kurz tippen: Rückgängig.</dd>'+
  '<dt>Am PC</dt><dd>Mausrad zoomt, mittlere Maustaste (Rad drücken) radiert, rechte Maustaste oder gedrückte Leertaste verschiebt. Alt + Klick nimmt eine Farbe auf. Tasten: B Stift, E Radierer, G Füllen, I Pipette, L Linie, R Rechteck, O Ellipse, M Verschieben, [ ] Pinselgröße, Pfeiltasten Frames, 0 Einpassen, Strg+Z / Strg+Y.</dd>'+
- '<dt>Auswahl, Kopieren, Einfügen</dt><dd>Mit Lasso (S) umfährst du einen Bereich frei, mit Rechteck-Auswahl (Q) ziehst du einen Kasten. Unten erscheinen Kopieren, Ausschneiden, Löschen. Dann zu einer anderen Ebene oder einem anderen Frame wechseln und Einfügen tippen: das Stück liegt an derselben Stelle wie im Original, lässt sich verschieben und spiegeln und wird mit Fertig festgesetzt. Mit Verschieben (M) bewegst du eine Auswahl direkt. Kopiert wird immer aus der aktiven Ebene. Strg+C, Strg+X, Strg+V, Strg+A, Entf, Enter und Esc gehen am PC auch.</dd>'+
+ '<dt>Auswahl, Kopieren, Einfügen</dt><dd>Mit Lasso (S) umfährst du einen Bereich frei, mit Rechteck-Auswahl (Q) ziehst du einen Kasten. Unten erscheinen Kopieren, Ausschneiden, Löschen. Dann zu einer anderen Ebene oder einem anderen Frame wechseln und Einfügen tippen: das Stück liegt an derselben Stelle wie im Original, lässt sich verschieben und spiegeln und wird mit Fertig festgesetzt. In die Auswahl hineintippen und ziehen verschiebt sie direkt, ohne Ausschneiden; Bewegen / Drehen hebt sie an, dann kannst du um 10° oder 90° drehen und spiegeln. Gedreht wird immer vom Original aus, mehrfaches Drehen verschlechtert die Pixel also nicht. Mit Verschieben (M) geht das ebenfalls. Kopiert wird immer aus der aktiven Ebene. Strg+C, Strg+X, Strg+V, Strg+A, Entf, Enter und Esc gehen am PC auch.</dd>'+
  '<dt>Paletten aus Dateien</dt><dd>Unter Palette › Aus Datei lädst du Paletten als GIMP .gpl, .hex, Paint.NET .txt, JASC .pal, Pixelorama .json oder als Bild (z. B. Paletten-PNG von Lospec). Du kannst die Palette ersetzen oder anhängen.</dd><dt>Speichern</dt><dd>Gespeichert wird automatisch kurz nach jeder Änderung. Der Speichern-Knopf oben (Strg+S) speichert sofort; ein Punkt darauf zeigt, dass noch etwas offen ist.</dd>'+
  '<dt>Outline</dt><dd>Der Outline-Knopf unten in der Werkzeugleiste (Taste K) zieht einen 1-Pixel-Rand in der aktuellen Farbe um alles, was auf der aktiven Ebene gemalt ist. Ist etwas ausgewählt, nur um die Auswahl. Danach unten wählen: ohne Ecken (klassisch) oder mit Ecken, nur dieser Frame oder alle Frames. Eine andere Farbe antippen färbt die Outline sofort um. Fertig übernimmt, Rückgängig nimmt sie weg. Tipp: Outline auf eine eigene Ebene legen, indem du die Figur kopierst.</dd>'+
  '<dt>Kachel</dt><dd>Zeigt die Zeichnung 3×3 wiederholt. Wer über den Rand malt, landet auf der gegenüberliegenden Seite. Ideal für nahtlose Boden- und Wandkacheln im RPG.</dd>'+
