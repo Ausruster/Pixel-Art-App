@@ -272,9 +272,9 @@ function el(t,p,...k){const e=document.createElement(t);for(const [a,v] of Objec
 const svgEl=n=>{const s=document.createElement('span');s.style.display='contents';s.innerHTML=ic(n);return s};
 
 /* ---------- state ---------- */
-const S={proj:null,frame:0,layer:0,tool:'pencil',prevTool:'pencil',size:1,color:'#181425',pp:true,filled:false,mx:false,my:false,grid:true,tile:false,onion:false,finger:'draw',fingerSet:false,zoom:8,panX:0,panY:0,fitted:false,hover:null,ref:null,refOn:true,refAlpha:.4,playing:false,recent:[],palEdit:false,bg:'chk',side:true,sel:null,float:null,clip:null,lasso:null,ol:null,olCorners:false,refX:0,refY:0,refS:1,refSharp:true,refEdit:false,unsaved:false,pristine:false};
-try{const s=JSON.parse(localStorage.getItem('pw.set')||'{}');for(const k of ['pp','grid','finger','fingerSet','bg','side'])if(k in s)S[k]=s[k]}catch(e){}
-function saveSet(){try{localStorage.setItem('pw.set',JSON.stringify({pp:S.pp,grid:S.grid,finger:S.finger,fingerSet:S.fingerSet,bg:S.bg,side:S.side}))}catch(e){}}
+const S={proj:null,frame:0,layer:0,tool:'pencil',prevTool:'pencil',size:1,color:'#181425',pp:true,filled:false,mx:false,my:false,grid:true,tile:false,onion:false,finger:'draw',fingerSet:false,zoom:8,panX:0,panY:0,fitted:false,hover:null,ref:null,refOn:true,refAlpha:.4,playing:false,recent:[],palEdit:false,bg:'chk',side:true,togErase:true,sel:null,float:null,clip:null,lasso:null,ol:null,olCorners:false,refX:0,refY:0,refS:1,refSharp:true,refEdit:false,unsaved:false,pristine:false};
+try{const s=JSON.parse(localStorage.getItem('pw.set')||'{}');for(const k of ['pp','grid','finger','fingerSet','bg','side','togErase'])if(k in s)S[k]=s[k]}catch(e){}
+function saveSet(){try{localStorage.setItem('pw.set',JSON.stringify({pp:S.pp,grid:S.grid,finger:S.finger,fingerSet:S.fingerSet,bg:S.bg,side:S.side,togErase:S.togErase}))}catch(e){}}
 let cloud=null,dl=null,idb=null;
 const cv=$('#cv'),ctx=cv.getContext('2d');
 let TC={},chkCache={key:'',c:null};
@@ -306,7 +306,7 @@ function wrap(x,y){const P=S.proj;if(S.tile){x=mod(x,P.w);y=mod(y,P.h)}return(x<
 function setPx(a,x,y,c){const i=wrap(x,y);if(i<0)return;a[i]=c[0];a[i+1]=c[1];a[i+2]=c[2];a[i+3]=c[3]}
 function cpPx(a,b,x,y){const i=wrap(x,y);if(i<0)return;a[i]=b[i];a[i+1]=b[i+1];a[i+2]=b[i+2];a[i+3]=b[i+3]}
 function sym(x,y,f){const P=S.proj;f(x,y);if(S.mx)f(P.w-1-x,y);if(S.my)f(x,P.h-1-y);if(S.mx&&S.my)f(P.w-1-x,P.h-1-y)}
-function stamp(a,x,y,c){const s=S.size,o=Math.floor((s-1)/2);for(let j=0;j<s;j++)for(let i=0;i<s;i++)sym(x-o+i,y-o+j,(X,Y)=>setPx(a,X,Y,c))}
+function stamp(a,x,y,c){const s=S.size,o=Math.floor((s-1)/2),m=st&&st.match;for(let j=0;j<s;j++)for(let i=0;i<s;i++)sym(x-o+i,y-o+j,(X,Y)=>{if(m){const k=wrap(X,Y);if(k<0||a[k+3]!==255||a[k]!==m[0]||a[k+1]!==m[1]||a[k+2]!==m[2])return}setPx(a,X,Y,c)})}
 function line(x0,y0,x1,y1){const r=[];const dx=Math.abs(x1-x0),sx=x0<x1?1:-1,dy=-Math.abs(y1-y0),sy=y0<y1?1:-1;let e=dx+dy;for(let n=0;n<4096;n++){r.push({x:x0,y:y0});if(x0===x1&&y0===y1)break;const e2=2*e;if(e2>=dy){e+=dy;x0+=sx}if(e2<=dx){e+=dx;y0+=sy}}return r}
 function flood(a,x,y,c){const P=S.proj,w=P.w,h=P.h;if(S.tile){x=mod(x,w);y=mod(y,h)}if(x<0||y<0||x>=w||y>=h)return;const u=new Uint32Array(a.buffer,a.byteOffset,w*h);const fc=new Uint32Array(new Uint8ClampedArray(c).buffer)[0];const t=u[y*w+x];if(t===fc)return;const stack=[y*w+x];while(stack.length){const i=stack.pop();if(u[i]!==t)continue;u[i]=fc;const px=i%w;if(px>0)stack.push(i-1);if(px<w-1)stack.push(i+1);if(i>=w)stack.push(i-w);if(i<w*h-w)stack.push(i+w)}}
 function shift(a,b,dx,dy){const P=S.proj,w=P.w,h=P.h;a.fill(0);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let tx=x+dx,ty=y+dy;if(S.tile){tx=mod(tx,w);ty=mod(ty,h)}else if(tx<0||ty<0||tx>=w||ty>=h)continue;const s=(y*w+x)*4,d=(ty*w+tx)*4;a[d]=b[s];a[d+1]=b[s+1];a[d+2]=b[s+2];a[d+3]=b[s+3]}}
@@ -414,9 +414,10 @@ function begin(p,e){
  if(e.pointerType==='mouse'&&e.button===1)tool='eraser';
  if(tool==='picker'){st={tool,id:e.pointerId,ptype:e.pointerType};pick(p);return}
  if(!P.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}
+ let match=null;if(tool==='pencil'&&S.togErase){const a=cur(),k=wrap(p.x,p.y),c=rgba(S.color);if(k>=0&&a[k+3]===255&&a[k]===c[0]&&a[k+1]===c[1]&&a[k+2]===c[2]){tool='eraser';match=c}}
  pushUndo();
  const a=cur();
- st={tool,a,before:a.slice(),start:p,pts:[],id:e.pointerId,ptype:e.pointerType,col:tool==='eraser'?[0,0,0,0]:rgba(S.color)};
+ st={tool,a,before:a.slice(),start:p,pts:[],id:e.pointerId,ptype:e.pointerType,col:tool==='eraser'?[0,0,0,0]:rgba(S.color),match};
  if(tool==='pencil'||tool==='eraser')addPt(p);
  else if(tool==='fill')sym(p.x,p.y,(x,y)=>flood(a,x,y,st.col));
  else if(tool!=='move')shape(tool,a,p,p,st.col);
@@ -682,14 +683,17 @@ function resizeDialog(){const P=S.proj;let anchor='c';openModal('Leinwand-Größ
    P.frames.forEach(f=>{f.cells=f.cells.map(a=>{const n=newCell(W,H);for(let y=0;y<P.h;y++)for(let x=0;x<P.w;x++){const tx=x+ox,ty=y+oy;if(tx<0||ty<0||tx>=W||ty>=H)continue;const s=(y*P.w+x)*4,d=(ty*W+tx)*4;n[d]=a[s];n[d+1]=a[s+1];n[d+2]=a[s+2];n[d+3]=a[s+3]}return n})});
    P.w=W;P.h=H;S.sel=null;updSelBar();closeModal();fit();afterStruct()}}}),el('button',{className:'b ghost',textContent:'Abbrechen',on:{click:closeModal}})))})}
 
-const VERSION='15 (Auswahl drehen)';
-function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('p',{className:'mute',textContent:'Version '+VERSION}));m.append(el('dl',{className:'help',html:
+const VERSION='16 (Stift löscht gleiche Farbe)';
+function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('p',{className:'mute',textContent:'Version '+VERSION}));
+ const cb=el('input',{type:'checkbox',id:'togerase',checked:S.togErase,style:'width:22px;height:22px',on:{change:e=>{S.togErase=e.target.checked;saveSet()}}});
+ m.append(el('label',{htmlFor:'togerase',style:'display:flex;gap:10px;align-items:center;margin:6px 0 4px;cursor:pointer'},cb,el('span',{textContent:'Stift löscht Pixel in gleicher Farbe (nochmal tippen malt wieder)'})));m.append(el('dl',{className:'help',html:
  '<dt>Tablet mit Stift</dt><dd>Der Stift malt. Sobald ein Stift erkannt ist, verschieben Finger nur noch die Ansicht, so stört die aufgelegte Hand nicht. Umschalten oben mit „Finger malt / schiebt“.</dd>'+
  '<dt>Gesten</dt><dd>Zwei Finger: zoomen und verschieben. Zwei Finger kurz tippen: Rückgängig.</dd>'+
  '<dt>Am PC</dt><dd>Mausrad zoomt, mittlere Maustaste (Rad drücken) radiert, rechte Maustaste oder gedrückte Leertaste verschiebt. Alt + Klick nimmt eine Farbe auf. Tasten: B Stift, E Radierer, G Füllen, I Pipette, L Linie, R Rechteck, O Ellipse, M Verschieben, [ ] Pinselgröße, Pfeiltasten Frames, 0 Einpassen, Strg+Z / Strg+Y.</dd>'+
  '<dt>Auswahl, Kopieren, Einfügen</dt><dd>Mit Lasso (S) umfährst du einen Bereich frei, mit Rechteck-Auswahl (Q) ziehst du einen Kasten. Unten erscheinen Kopieren, Ausschneiden, Löschen. Dann zu einer anderen Ebene oder einem anderen Frame wechseln und Einfügen tippen: das Stück liegt an derselben Stelle wie im Original, lässt sich verschieben und spiegeln und wird mit Fertig festgesetzt. In die Auswahl hineintippen und ziehen verschiebt sie direkt, ohne Ausschneiden; Bewegen / Drehen hebt sie an, dann kannst du um 10° oder 90° drehen und spiegeln. Gedreht wird immer vom Original aus, mehrfaches Drehen verschlechtert die Pixel also nicht. Mit Verschieben (M) geht das ebenfalls. Kopiert wird immer aus der aktiven Ebene. Strg+C, Strg+X, Strg+V, Strg+A, Entf, Enter und Esc gehen am PC auch.</dd>'+
  '<dt>Paletten aus Dateien</dt><dd>Unter Palette › Aus Datei lädst du Paletten als GIMP .gpl, .hex, Paint.NET .txt, JASC .pal, Pixelorama .json oder als Bild (z. B. Paletten-PNG von Lospec). Du kannst die Palette ersetzen oder anhängen.</dd><dt>Speichern</dt><dd>Gespeichert wird automatisch kurz nach jeder Änderung. Der Speichern-Knopf oben (Strg+S) speichert sofort; ein Punkt darauf zeigt, dass noch etwas offen ist.</dd>'+
  '<dt>Outline</dt><dd>Der Outline-Knopf unten in der Werkzeugleiste (Taste K) zieht einen 1-Pixel-Rand in der aktuellen Farbe um alles, was auf der aktiven Ebene gemalt ist. Ist etwas ausgewählt, nur um die Auswahl. Danach unten wählen: ohne Ecken (klassisch) oder mit Ecken, nur dieser Frame oder alle Frames. Eine andere Farbe antippen färbt die Outline sofort um. Fertig übernimmt, Rückgängig nimmt sie weg. Tipp: Outline auf eine eigene Ebene legen, indem du die Figur kopierst.</dd>'+
+ '<dt>Stift löscht gleiche Farbe</dt><dd>Tippst du mit dem Stift auf einen Pixel, der schon genau deine Farbe hat, wird er gelöscht; nochmal tippen malt ihn wieder. Ziehst du dabei, löscht der Strich nur Pixel in dieser Farbe. Abschalten kannst du das oben in dieser Hilfe.</dd>'+
  '<dt>Kachel</dt><dd>Zeigt die Zeichnung 3×3 wiederholt. Wer über den Rand malt, landet auf der gegenüberliegenden Seite. Ideal für nahtlose Boden- und Wandkacheln im RPG.</dd>'+
  '<dt>Raster und Hintergrund</dt><dd>Feines Pixelraster ab etwa 6-fachem Zoom, dazu kräftigere Linien im Kachel-Raster des Projekts. Das Raster stellst du unter Projekte › Größe und Raster ein. Das Schachbrett im Hintergrund folgt den Pixeln; wem es zu unruhig ist, schaltet oben auf Hell oder Dunkel.</dd><dt>Farben und Ebenen</dt><dd>Das Farbfeld in der Werkzeugleiste klappt die Farben und Ebenen ein und aus, so hast du mehr Platz zum Zeichnen.</dd>'+
  '<dt>Pixel-perfekt</dt><dd>Entfernt beim Freihand-Zeichnen mit 1 Pixel die doppelten Ecken, damit Linien sauber treppig bleiben.</dd>'+
