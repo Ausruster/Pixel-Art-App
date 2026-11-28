@@ -29,6 +29,10 @@ body{background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system
 .tmain{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
 .tmain::-webkit-scrollbar{display:none}
 #top>.b,#top>#st{flex:none}
+#saveBtn{position:relative}
+#saveBtn.dirty::after{content:'';position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--acc)}
+.palprev{display:grid;grid-template-columns:repeat(auto-fill,minmax(24px,1fr));gap:4px;margin:10px 0;max-height:240px;overflow:auto}
+.palprev i{aspect-ratio:1;border-radius:5px;border:1px solid rgba(0,0,0,.15)}
 #tools{grid-area:tools;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;scrollbar-width:none}
 #stage{grid-area:stage;position:relative;background:var(--well);overflow:hidden}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -121,10 +125,11 @@ h3{font-size:13px;font-weight:650;color:var(--mute);margin:14px 0 8px}
 #tools .colb i{display:block;width:100%;height:100%;border-radius:6px}
 @media(max-width:1600px){#st{display:none}}
 @media(max-width:1440px){.lbl{display:none}}
-@media(max-width:1100px){.brand,.sep{display:none}#pname{max-width:120px}}
+@media(max-width:1200px){.brand{display:none}}
+@media(max-width:1100px){.sep{display:none}#pname{max-width:100px}}
 @media(max-width:900px){#zin,#zout,#flab{display:none}#pname{max-width:90px}}
 @media(max-width:820px){#panelBtn{display:none}}
-@media(max-width:760px){#bgBtn{display:none}}
+@media(max-width:760px){#bgBtn,#zl{display:none}}
 @media(max-width:820px){#app,#app.noside{grid-template-columns:58px minmax(0,1fr);grid-template-areas:"top top" "tools stage" "fbar fbar"}#app.noside #side{display:block}#side{position:fixed;top:0;right:0;bottom:0;width:min(300px,88vw);z-index:40;transform:translateX(105%);transition:transform .2s;box-shadow:-8px 0 24px rgba(0,0,0,.25)}#side.open{transform:none}#tools .b{width:46px;height:46px}.brand{display:none}}
 </style>
 </head>
@@ -150,6 +155,7 @@ h3{font-size:13px;font-weight:650;color:var(--mute);margin:14px 0 8px}
   <button class="b" id="finger" data-ic="hand" title="Was Finger auf der Zeichenfläche tun"><span id="flab"></span></button>
   </div>
   <span id="st"></span>
+  <button class="b" id="saveBtn" data-ic="save" title="Jetzt speichern (Strg+S)"></button>
   <button class="b pri" id="expBtn" data-ic="export"><span>Export</span></button>
   <button class="b" id="help" title="Hilfe">?</button>
  </header>
@@ -172,6 +178,7 @@ h3{font-size:13px;font-weight:650;color:var(--mute);margin:14px 0 8px}
   <div class="row">
    <button class="b ghost" id="paladd" data-ic="plus">Farbe dazu</button>
    <button class="b ghost" id="paledit" data-ic="trash">Entfernen</button>
+   <label class="b ghost" id="palfile" tabindex="0" title="Palette aus Datei laden: .gpl, .hex, .txt, .pal, .json oder Bild">Aus Datei<input type="file" id="palfin" hidden accept=".gpl,.hex,.txt,.pal,.json,image/png,image/gif,image/webp,image/jpeg"></label>
   </div>
   <h3>Ebenen</h3>
   <div id="layers"></div>
@@ -250,6 +257,7 @@ const I={
  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
  eyeoff:'<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.1 6.1A17 17 0 0 0 2 12s3.5 7 10 7a10 10 0 0 0 5-1.3"/>',
  bg:'<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 12h16M12 4v16"/><path d="M4 4h8v8H4zM12 12h8v8h-8z" fill="currentColor" stroke="none" opacity=".45"/>',
+ save:'<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
  panel:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>'
 };
 const ic=n=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+I[n]+'</svg>';
@@ -494,6 +502,7 @@ window.addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
  if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return}
+ if((e.ctrlKey||e.metaKey)&&k==='s'){e.preventDefault();quickSave();return}
  if((e.ctrlKey||e.metaKey)&&k==='c'){e.preventDefault();copySel(false);return}
  if((e.ctrlKey||e.metaKey)&&k==='x'){e.preventDefault();copySel(true);return}
  if((e.ctrlKey||e.metaKey)&&k==='v'){e.preventDefault();pasteClip();return}
@@ -542,6 +551,8 @@ function buildUI(){
  $('#hex').addEventListener('change',e=>{let v=e.target.value.trim();if(!v.startsWith('#'))v='#'+v;if(isHex(v))setColor(v,true);else{e.target.value=S.color;toast('Bitte eine Farbe wie #3e8948 eingeben')}});
  $('#paladd').onclick=()=>{const P=S.proj;if(P.palette.includes(S.color)){toast('Farbe ist schon in der Palette');return}pushUndo();P.palette.push(S.color);renderPalette();scheduleSave()};
  $('#paledit').onclick=()=>{S.palEdit=!S.palEdit;$('#paledit').classList.toggle('on',S.palEdit);$('#pal').classList.toggle('paledit',S.palEdit);if(S.palEdit)toast('Tippe Farben an, um sie zu entfernen')};
+ $('#palfin').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)importPalette(f)});
+ $('#saveBtn').onclick=quickSave;
  $('#ladd').onclick=()=>layerOp('add');$('#ldup').onclick=()=>layerOp('dup');$('#lup').onclick=()=>layerOp('up');$('#ldown').onclick=()=>layerOp('down');$('#ldel').onclick=()=>layerOp('del');$('#lclear').onclick=()=>layerOp('clear');
  $('#fadd').onclick=()=>frameOp('add');$('#fdup').onclick=()=>frameOp('dup');$('#fdel').onclick=()=>frameOp('del');$('#fleft').onclick=()=>frameOp('left');$('#fright').onclick=()=>frameOp('right');
  $('#play').onclick=()=>setPlay(!S.playing);
@@ -634,6 +645,7 @@ function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('dl'
  '<dt>Gesten</dt><dd>Zwei Finger: zoomen und verschieben. Zwei Finger kurz tippen: Rückgängig.</dd>'+
  '<dt>Am PC</dt><dd>Mausrad zoomt, rechte oder mittlere Maustaste oder gedrückte Leertaste verschiebt. Alt + Klick nimmt eine Farbe auf. Tasten: B Stift, E Radierer, G Füllen, I Pipette, L Linie, R Rechteck, O Ellipse, M Verschieben, [ ] Pinselgröße, Pfeiltasten Frames, 0 Einpassen, Strg+Z / Strg+Y.</dd>'+
  '<dt>Auswahl, Kopieren, Einfügen</dt><dd>Mit Lasso (S) umfährst du einen Bereich frei, mit Rechteck-Auswahl (Q) ziehst du einen Kasten. Unten erscheinen Kopieren, Ausschneiden, Löschen. Dann zu einer anderen Ebene oder einem anderen Frame wechseln und Einfügen tippen: das Stück liegt an derselben Stelle wie im Original, lässt sich verschieben und spiegeln und wird mit Fertig festgesetzt. Mit Verschieben (M) bewegst du eine Auswahl direkt. Kopiert wird immer aus der aktiven Ebene. Strg+C, Strg+X, Strg+V, Strg+A, Entf, Enter und Esc gehen am PC auch.</dd>'+
+ '<dt>Paletten aus Dateien</dt><dd>Unter Palette › Aus Datei lädst du Paletten als GIMP .gpl, .hex, Paint.NET .txt, JASC .pal, Pixelorama .json oder als Bild (z. B. Paletten-PNG von Lospec). Du kannst die Palette ersetzen oder anhängen.</dd><dt>Speichern</dt><dd>Gespeichert wird automatisch kurz nach jeder Änderung. Der Speichern-Knopf oben (Strg+S) speichert sofort; ein Punkt darauf zeigt, dass noch etwas offen ist.</dd>'+
  '<dt>Kachel</dt><dd>Zeigt die Zeichnung 3×3 wiederholt. Wer über den Rand malt, landet auf der gegenüberliegenden Seite. Ideal für nahtlose Boden- und Wandkacheln im RPG.</dd>'+
  '<dt>Raster und Hintergrund</dt><dd>Feines Pixelraster ab etwa 6-fachem Zoom, dazu kräftigere Linien im Kachel-Raster des Projekts. Das Raster stellst du unter Projekte › Größe und Raster ein. Das Schachbrett im Hintergrund folgt den Pixeln; wem es zu unruhig ist, schaltet oben auf Hell oder Dunkel.</dd><dt>Farben und Ebenen</dt><dd>Das Farbfeld in der Werkzeugleiste klappt die Farben und Ebenen ein und aus, so hast du mehr Platz zum Zeichnen.</dd>'+
  '<dt>Pixel-perfekt</dt><dd>Entfernt beim Freihand-Zeichnen mit 1 Pixel die doppelten Ecken, damit Linien sauber treppig bleiben.</dd>'+
@@ -690,6 +702,24 @@ function exportDialog(){if(S.float)commitFloat();const P=S.proj;let kind=P.frame
    el('div',{className:'row'},shareB,saveB,el('button',{className:'b ghost',textContent:'Schließen',on:{click:closeModal}})),shareB.hidden?null:el('p',{className:'mute',textContent:'Teilen öffnet das Teilen-Menü des Tablets, zum Beispiel für Quick Share an den PC, Google Drive oder Mail an dich selbst.'}));
   upd()})}
 
+/* ---------- palette import ---------- */
+function parsePalette(text,ext){const cols=[];const add=(r,g,b)=>{if(cols.length>=256)return;const h=hex(clamp(r|0,0,255),clamp(g|0,0,255),clamp(b|0,0,255));if(!cols.includes(h))cols.push(h)};
+ const lines=text.split(/\r?\n/);let tri=0;
+ for(const l of lines){const m=l.trim().match(/^(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})(\s|$)/);if(m&&+m[1]<256&&+m[2]<256&&+m[3]<256){add(+m[1],+m[2],+m[3]);tri++}}
+ if(tri)return cols;
+ const tup=[...text.matchAll(/\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/g)];
+ if(tup.length){for(const t of tup){let v=[+t[1],+t[2],+t[3]];if(v.every(x=>x<=1))v=v.map(x=>Math.round(x*255));add(...v)}return cols}
+ for(const l of lines){if(/^\s*;/.test(l))continue;for(let h of(l.match(/\b[0-9a-f]{8}\b|\b[0-9a-f]{6}\b/gi)||[])){h=h.length===8?(ext==='txt'?h.slice(2):h.slice(0,6)):h;add(parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16))}}
+ return cols}
+function paletteDialog(cols,name){if(!cols.length){toast('In der Datei wurden keine Farben gefunden');return}
+ openModal('Palette laden',m=>{const pv=el('div',{className:'palprev'});cols.forEach(c=>{const i=el('i',{title:c});i.style.background=c;pv.append(i)});
+  const apply=mode=>{pushUndo();const P=S.proj;P.palette=mode==='add'?[...P.palette,...cols.filter(c=>!P.palette.includes(c))].slice(0,256):cols.slice();renderPalette();scheduleSave();closeModal();toast(cols.length+' Farben '+(mode==='add'?'angehängt':'geladen')+' (Rückgängig möglich)')};
+  m.append(el('p',{className:'mute',textContent:name+': '+cols.length+' Farben'+(cols.length>=256?' (auf 256 begrenzt)':'')}),pv,
+   el('div',{className:'row'},el('button',{className:'b pri',textContent:'Palette ersetzen',on:{click:()=>apply('replace')}}),el('button',{className:'b ghost',textContent:'Anhängen',on:{click:()=>apply('add')}}),el('button',{className:'b ghost',textContent:'Abbrechen',on:{click:closeModal}})))})}
+function importPalette(file){const ext=(file.name.split('.').pop()||'').toLowerCase();
+ if(file.type.startsWith('image/')){const u=URL.createObjectURL(file);const im=new Image();im.onerror=()=>toast('Bild konnte nicht gelesen werden');im.onload=()=>{const x=imgData(im),d=x.getImageData(0,0,im.width,im.height).data,cols=[];for(let i=0;i<d.length&&cols.length<256;i+=4){if(d[i+3]<128)continue;const h=hex(d[i],d[i+1],d[i+2]);if(!cols.includes(h))cols.push(h)}paletteDialog(cols,file.name)};im.src=u;return}
+ const r=new FileReader();r.onload=()=>paletteDialog(parsePalette(String(r.result),ext),file.name);r.onerror=()=>toast('Datei konnte nicht gelesen werden');r.readAsText(file)}
+
 /* ---------- import ---------- */
 function imgData(im){const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);return x}
 function importImage(file){const u=URL.createObjectURL(file);const im=new Image();im.onerror=()=>toast('Bild konnte nicht gelesen werden');
@@ -729,12 +759,13 @@ async function dbGet(id){if(idb)try{return await idbReq('readonly',s=>s.get(id))
 async function dbPut(d){mem.set(d.id,d);if(idb)try{await idbReq('readwrite',s=>s.put(d))}catch(e){}}
 async function dbDel(id){mem.delete(id);if(idb)try{await idbReq('readwrite',s=>s.delete(id))}catch(e){}}
 let saveT=0,saving=false,again=false;
-function scheduleSave(){S.unsaved=true;S.pristine=false;clearTimeout(saveT);saveT=setTimeout(saveNow,1200);status('Speichert…')}
+function scheduleSave(){$('#saveBtn').classList.add('dirty');S.unsaved=true;S.pristine=false;clearTimeout(saveT);saveT=setTimeout(saveNow,1200);status('Speichert…')}
 async function saveNow(){clearTimeout(saveT);if(!S.proj||!S.unsaved||S.pristine)return;if(saving){again=true;return}
  saving=true;S.unsaved=false;const P=S.proj;P.updated=Date.now();const d=serialize(P);
  await dbPut(d);let msg=idb?'Auf diesem Gerät gespeichert':'Nicht dauerhaft gespeichert';
  if(cloud){try{await cloud.doc(d.id).set(d);msg='In der Cloud gespeichert'}catch(e){const c=e&&e.code;msg=c==='invalid_argument'?'Zu groß für die Cloud, lokal gespeichert':c==='quota_exceeded'?'Cloud voll, lokal gespeichert':'Cloud nicht erreichbar, lokal gespeichert'}}
- status(msg);saving=false;if(again){again=false;S.unsaved=true;saveNow()}}
+ status(msg);if(!S.unsaved)$('#saveBtn').classList.remove('dirty');saving=false;if(again){again=false;S.unsaved=true;saveNow()}}
+async function quickSave(){if(S.float)commitFloat();S.pristine=false;S.unsaved=true;await saveNow();while(saving)await new Promise(r=>setTimeout(r,100));$('#saveBtn').classList.remove('dirty');toast($('#st').textContent||'Gespeichert')}
 function withTimeout(p,ms){return Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}),ms))])}
 let syncing=false;
 async function syncFromCloud(){if(!cloud||syncing)return;syncing=true;
