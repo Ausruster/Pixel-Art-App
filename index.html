@@ -337,12 +337,17 @@ function makeSel(m){const P=S.proj,w=P.w,h=P.h;let x0=w,y0=h,x1=-1,y1=-1;const p
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(!m[i])continue;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
   if(y===0||!m[i-w]){path.moveTo(x,y);path.lineTo(x+1,y)}if(y===h-1||!m[i+w]){path.moveTo(x,y+1);path.lineTo(x+1,y+1)}
   if(x===0||!m[i-1]){path.moveTo(x,y);path.lineTo(x,y+1)}if(x===w-1||!m[i+1]){path.moveTo(x+1,y);path.lineTo(x+1,y+1)}}
- return x1<0?null:{mask:m,bb:{x0,y0,x1,y1},path}}
+ if(x1<0)return null;const c=document.createElement('canvas');c.width=w;c.height=h;const id=new ImageData(w,h);for(let i=0;i<m.length;i++)if(m[i]){id.data[i*4]=232;id.data[i*4+1]=85;id.data[i*4+2]=61;id.data[i*4+3]=255}c.getContext('2d').putImageData(id,0,0);
+ return{mask:m,bb:{x0,y0,x1,y1},path,tint:c}}
 function polyMask(pts){const P=S.proj,w=P.w,h=P.h,m=new Uint8Array(w*h);let ya=Infinity,yb=-Infinity;for(const p of pts){ya=Math.min(ya,p.y);yb=Math.max(yb,p.y)}
  for(let y=Math.max(0,Math.floor(ya));y<=Math.min(h-1,Math.ceil(yb));y++){const cy=y+.5,xs=[];
   for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];if((a.y>cy)!==(b.y>cy))xs.push(a.x+(cy-a.y)*(b.x-a.x)/(b.y-a.y))}
   xs.sort((p,q)=>p-q);for(let k=0;k+1<xs.length;k+=2){const xa=Math.max(0,Math.ceil(xs[k]-.5)),xb=Math.min(w-1,Math.floor(xs[k+1]-.5));for(let x=xa;x<=xb;x++)m[y*w+x]=1}}
  return m}
+function traceCells(a,b,m){const P=S.proj,w=P.w,h=P.h;let x=Math.floor(a.x),y=Math.floor(a.y);const ex=Math.floor(b.x),ey=Math.floor(b.y),dx=b.x-a.x,dy=b.y-a.y,sx=dx>0?1:-1,sy=dy>0?1:-1;
+ const tdx=dx?Math.abs(1/dx):Infinity,tdy=dy?Math.abs(1/dy):Infinity;let tmx=dx?(sx>0?x+1-a.x:a.x-x)*tdx:Infinity,tmy=dy?(sy>0?y+1-a.y:a.y-y)*tdy:Infinity;
+ const put=()=>{if(x>=0&&y>=0&&x<w&&y<h)m[y*w+x]=1};put();for(let n=0;(x!==ex||y!==ey)&&n<4096;n++){if(tmx<tmy){tmx+=tdx;x+=sx}else{tmy+=tdy;y+=sy}put()}}
+function lassoMask(pts){const m=polyMask(pts);for(let i=0;i<pts.length;i++)traceCells(pts[i],pts[(i+1)%pts.length],m);return m}
 function rectMask(p,q){const P=S.proj,m=new Uint8Array(P.w*P.h);const x0=clamp(Math.min(p.x,q.x),0,P.w-1),x1=clamp(Math.max(p.x,q.x),0,P.w-1),y0=clamp(Math.min(p.y,q.y),0,P.h-1),y1=clamp(Math.max(p.y,q.y),0,P.h-1);for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)m[y*P.w+x]=1;return m}
 function grab(){const P=S.proj,m=S.sel,a=cur(),{x0,y0,x1,y1}=m.bb,w=x1-x0+1,h=y1-y0+1,d=new Uint8ClampedArray(w*h*4);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y+y0)*P.w+x+x0;if(!m.mask[i])continue;d.set(a.subarray(i*4,i*4+4),(y*w+x)*4)}return{w,h,d,x:x0,y:y0}}
@@ -406,7 +411,7 @@ function begin(p,e){
  if(S.float){st={...base,tool:'drag',fx:S.float.x,fy:S.float.y};return}
  const inSel=S.sel&&p.x>=0&&p.y>=0&&p.x<P.w&&p.y<P.h&&S.sel.mask[p.y*P.w+p.x];
  if(inSel&&(tool==='lasso'||tool==='select')){if(!P.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}liftSel();st={...base,tool:'drag',fx:S.float.x,fy:S.float.y};return}
- if(tool==='lasso'||tool==='select'){const f=toFp(e);st={...base,tool,pts:[f],moved:false};S.lasso=tool==='lasso'?[f]:null;req();return}
+ if(tool==='lasso'||tool==='select'){const f=toFp(e);st={...base,tool,pts:[f],moved:false};S.lasso=null;req();return}
  if(tool==='move'&&S.sel){if(!P.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}liftSel();st={...base,tool:'drag',fx:S.float.x,fy:S.float.y};return}
  if(!inArea(p))return;
  if(e.altKey)tool='picker';
@@ -431,8 +436,8 @@ function addPt(p){const pts=st.pts,last=pts[pts.length-1];const seg=last?line(la
 function moveStroke(p,fp){const t=st.tool;if(t==='picker'){pick(p);return}
  if(t==='refdrag'){S.refX=st.rx+fp.x-st.f0.x;S.refY=st.ry+fp.y-st.f0.y;req();return}
  if(t==='drag'){S.float.x=st.fx+p.x-st.start.x;S.float.y=st.fy+p.y-st.start.y;req();return}
- if(t==='lasso'){const L=st.pts[st.pts.length-1];if(Math.hypot(fp.x-L.x,fp.y-L.y)>.3){st.pts.push(fp);st.moved=true;S.lasso=st.pts;req()}return}
- if(t==='select'){st.end=p;st.moved=st.moved||p.x!==st.start.x||p.y!==st.start.y;const x0=Math.min(st.start.x,p.x),x1=Math.max(st.start.x,p.x)+1,y0=Math.min(st.start.y,p.y),y1=Math.max(st.start.y,p.y)+1;S.lasso=[{x:x0,y:y0},{x:x1,y:y0},{x:x1,y:y1},{x:x0,y:y1}];req();return}
+ if(t==='lasso'){const L=st.pts[st.pts.length-1];if(Math.hypot(fp.x-L.x,fp.y-L.y)>.3){st.pts.push(fp);st.moved=true;S.lasso=makeSel(lassoMask(st.pts));req()}return}
+ if(t==='select'){st.end=p;st.moved=st.moved||p.x!==st.start.x||p.y!==st.start.y;const x0=Math.min(st.start.x,p.x),x1=Math.max(st.start.x,p.x)+1,y0=Math.min(st.start.y,p.y),y1=Math.max(st.start.y,p.y)+1;S.lasso=makeSel(rectMask(st.start,p));req();return}
  if(t==='pencil'||t==='eraser'){if(!inArea(p))return;const L=st.pts[st.pts.length-1];if(L&&L.x===p.x&&L.y===p.y)return;addPt(p)}
  else if(t==='fill')return;
  else if(t==='move')shift(st.a,st.before,p.x-st.start.x,p.y-st.start.y);
@@ -440,7 +445,7 @@ function moveStroke(p,fp){const t=st.tool;if(t==='picker'){pick(p);return}
  markDirty(st.a);req()}
 function endStroke(){if(!st)return;const t=st.tool,had=!!st.a;
  if(t==='lasso'||t==='select'){const o=st;st=null;S.lasso=null;
-  if(!o.moved)S.sel=null;else S.sel=makeSel(t==='lasso'?polyMask(o.pts):rectMask(o.start,o.end||o.start));
+  if(!o.moved)S.sel=null;else S.sel=makeSel(t==='lasso'?lassoMask(o.pts):rectMask(o.start,o.end||o.start));
   updSelBar();req();return}
  if(t==='drag'||t==='refdrag'){st=null;req();return}
  st=null;
@@ -471,8 +476,9 @@ function render(){needs=false;const P=S.proj;if(!P)return;
  }
  ctx.strokeStyle=TC.tile;ctx.strokeRect(Math.round(ox)-.5,Math.round(oy)-.5,Math.round(cw)+1,Math.round(ch)+1);
  if(S.float){const f=S.float;ctx.drawImage(f.c,ox+f.x*z,oy+f.y*z,f.w*z,f.h*z);ctx.save();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.strokeRect(ox+f.x*z,oy+f.y*z,f.w*z,f.h*z);ctx.setLineDash([6,5]);ctx.strokeStyle=TC.acc;ctx.strokeRect(ox+f.x*z,oy+f.y*z,f.w*z,f.h*z);ctx.restore()}
- if(S.sel){ctx.save();ctx.translate(ox,oy);ctx.scale(z,z);ctx.lineWidth=2/z;ctx.strokeStyle='#fff';ctx.stroke(S.sel.path);ctx.setLineDash([5/z,4/z]);ctx.strokeStyle=TC.acc;ctx.stroke(S.sel.path);ctx.restore()}
- if(S.lasso&&S.lasso.length>1){ctx.save();ctx.beginPath();S.lasso.forEach((p,i)=>{const x=ox+p.x*z,y=oy+p.y*z;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle='rgba(232,85,61,.12)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();ctx.setLineDash([6,5]);ctx.strokeStyle=TC.acc;ctx.stroke();ctx.restore()}
+ const drawSel=(sl,a)=>{ctx.save();ctx.globalAlpha=a;ctx.drawImage(sl.tint,ox,oy,cw,ch);ctx.globalAlpha=1;ctx.translate(ox,oy);ctx.scale(z,z);ctx.lineWidth=2/z;ctx.strokeStyle='#fff';ctx.stroke(sl.path);ctx.setLineDash([5/z,4/z]);ctx.strokeStyle=TC.acc;ctx.stroke(sl.path);ctx.restore()};
+ if(S.sel&&!S.lasso)drawSel(S.sel,.16);
+ if(S.lasso)drawSel(S.lasso,.28);
  const h=S.hover&&inArea(S.hover)&&!S.float&&!S.refEdit&&S.tool!=='lasso'&&S.tool!=='select'?S.hover:null;
  if(h&&!gest&&S.tool!=='move'&&S.tool!=='fill'){const s=S.tool==='picker'?1:S.size,o=Math.floor((s-1)/2);ctx.strokeStyle=TC.acc;ctx.lineWidth=1.5;ctx.strokeRect(ox+(h.x-o)*z,oy+(h.y-o)*z,s*z,s*z)}
  $('#pos').textContent=h&&h.x>=0&&h.y>=0&&h.x<P.w&&h.y<P.h?(h.x+', '+h.y):(P.w+' × '+P.h);
@@ -683,14 +689,14 @@ function resizeDialog(){const P=S.proj;let anchor='c';openModal('Leinwand-Größ
    P.frames.forEach(f=>{f.cells=f.cells.map(a=>{const n=newCell(W,H);for(let y=0;y<P.h;y++)for(let x=0;x<P.w;x++){const tx=x+ox,ty=y+oy;if(tx<0||ty<0||tx>=W||ty>=H)continue;const s=(y*P.w+x)*4,d=(ty*W+tx)*4;n[d]=a[s];n[d+1]=a[s+1];n[d+2]=a[s+2];n[d+3]=a[s+3]}return n})});
    P.w=W;P.h=H;S.sel=null;updSelBar();closeModal();fit();afterStruct()}}}),el('button',{className:'b ghost',textContent:'Abbrechen',on:{click:closeModal}})))})}
 
-const VERSION='16 (Stift löscht gleiche Farbe)';
+const VERSION='17 (Pixel-Lasso)';
 function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('p',{className:'mute',textContent:'Version '+VERSION}));
  const cb=el('input',{type:'checkbox',id:'togerase',checked:S.togErase,style:'width:22px;height:22px',on:{change:e=>{S.togErase=e.target.checked;saveSet()}}});
  m.append(el('label',{htmlFor:'togerase',style:'display:flex;gap:10px;align-items:center;margin:6px 0 4px;cursor:pointer'},cb,el('span',{textContent:'Stift löscht Pixel in gleicher Farbe (nochmal tippen malt wieder)'})));m.append(el('dl',{className:'help',html:
  '<dt>Tablet mit Stift</dt><dd>Der Stift malt. Sobald ein Stift erkannt ist, verschieben Finger nur noch die Ansicht, so stört die aufgelegte Hand nicht. Umschalten oben mit „Finger malt / schiebt“.</dd>'+
  '<dt>Gesten</dt><dd>Zwei Finger: zoomen und verschieben. Zwei Finger kurz tippen: Rückgängig.</dd>'+
  '<dt>Am PC</dt><dd>Mausrad zoomt, mittlere Maustaste (Rad drücken) radiert, rechte Maustaste oder gedrückte Leertaste verschiebt. Alt + Klick nimmt eine Farbe auf. Tasten: B Stift, E Radierer, G Füllen, I Pipette, L Linie, R Rechteck, O Ellipse, M Verschieben, [ ] Pinselgröße, Pfeiltasten Frames, 0 Einpassen, Strg+Z / Strg+Y.</dd>'+
- '<dt>Auswahl, Kopieren, Einfügen</dt><dd>Mit Lasso (S) umfährst du einen Bereich frei, mit Rechteck-Auswahl (Q) ziehst du einen Kasten. Unten erscheinen Kopieren, Ausschneiden, Löschen. Dann zu einer anderen Ebene oder einem anderen Frame wechseln und Einfügen tippen: das Stück liegt an derselben Stelle wie im Original, lässt sich verschieben und spiegeln und wird mit Fertig festgesetzt. In die Auswahl hineintippen und ziehen verschiebt sie direkt, ohne Ausschneiden; Bewegen / Drehen hebt sie an, dann kannst du um 10° oder 90° drehen und spiegeln. Gedreht wird immer vom Original aus, mehrfaches Drehen verschlechtert die Pixel also nicht. Mit Verschieben (M) geht das ebenfalls. Kopiert wird immer aus der aktiven Ebene. Strg+C, Strg+X, Strg+V, Strg+A, Entf, Enter und Esc gehen am PC auch.</dd>'+
+ '<dt>Auswahl, Kopieren, Einfügen</dt><dd>Mit Lasso (S) umfährst du einen Bereich frei; jeder Pixel, den die Linie auch nur streift, gehört dazu, und du siehst beim Ziehen direkt die gewählten Kästchen; mit Rechteck-Auswahl (Q) ziehst du einen Kasten. Unten erscheinen Kopieren, Ausschneiden, Löschen. Dann zu einer anderen Ebene oder einem anderen Frame wechseln und Einfügen tippen: das Stück liegt an derselben Stelle wie im Original, lässt sich verschieben und spiegeln und wird mit Fertig festgesetzt. In die Auswahl hineintippen und ziehen verschiebt sie direkt, ohne Ausschneiden; Bewegen / Drehen hebt sie an, dann kannst du um 10° oder 90° drehen und spiegeln. Gedreht wird immer vom Original aus, mehrfaches Drehen verschlechtert die Pixel also nicht. Mit Verschieben (M) geht das ebenfalls. Kopiert wird immer aus der aktiven Ebene. Strg+C, Strg+X, Strg+V, Strg+A, Entf, Enter und Esc gehen am PC auch.</dd>'+
  '<dt>Paletten aus Dateien</dt><dd>Unter Palette › Aus Datei lädst du Paletten als GIMP .gpl, .hex, Paint.NET .txt, JASC .pal, Pixelorama .json oder als Bild (z. B. Paletten-PNG von Lospec). Du kannst die Palette ersetzen oder anhängen.</dd><dt>Speichern</dt><dd>Gespeichert wird automatisch kurz nach jeder Änderung. Der Speichern-Knopf oben (Strg+S) speichert sofort; ein Punkt darauf zeigt, dass noch etwas offen ist.</dd>'+
  '<dt>Outline</dt><dd>Der Outline-Knopf unten in der Werkzeugleiste (Taste K) zieht einen 1-Pixel-Rand in der aktuellen Farbe um alles, was auf der aktiven Ebene gemalt ist. Ist etwas ausgewählt, nur um die Auswahl. Danach unten wählen: ohne Ecken (klassisch) oder mit Ecken, nur dieser Frame oder alle Frames. Eine andere Farbe antippen färbt die Outline sofort um. Fertig übernimmt, Rückgängig nimmt sie weg. Tipp: Outline auf eine eigene Ebene legen, indem du die Figur kopierst.</dd>'+
  '<dt>Stift löscht gleiche Farbe</dt><dd>Tippst du mit dem Stift auf einen Pixel, der schon genau deine Farbe hat, wird er gelöscht; nochmal tippen malt ihn wieder. Ziehst du dabei, löscht der Strich nur Pixel in dieser Farbe. Abschalten kannst du das oben in dieser Hilfe.</dd>'+
