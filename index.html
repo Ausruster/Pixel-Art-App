@@ -673,7 +673,7 @@ function resizeDialog(){const P=S.proj;let anchor='c';openModal('Leinwand-Größ
    P.frames.forEach(f=>{f.cells=f.cells.map(a=>{const n=newCell(W,H);for(let y=0;y<P.h;y++)for(let x=0;x<P.w;x++){const tx=x+ox,ty=y+oy;if(tx<0||ty<0||tx>=W||ty>=H)continue;const s=(y*P.w+x)*4,d=(ty*W+tx)*4;n[d]=a[s];n[d+1]=a[s+1];n[d+2]=a[s+2];n[d+3]=a[s+3]}return n})});
    P.w=W;P.h=H;S.sel=null;updSelBar();closeModal();fit();afterStruct()}}}),el('button',{className:'b ghost',textContent:'Abbrechen',on:{click:closeModal}})))})}
 
-const VERSION='12 (Outline)';
+const VERSION='13 (.pxo öffnen)';
 function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('p',{className:'mute',textContent:'Version '+VERSION}));m.append(el('dl',{className:'help',html:
  '<dt>Tablet mit Stift</dt><dd>Der Stift malt. Sobald ein Stift erkannt ist, verschieben Finger nur noch die Ansicht, so stört die aufgelegte Hand nicht. Umschalten oben mit „Finger malt / schiebt“.</dd>'+
  '<dt>Gesten</dt><dd>Zwei Finger: zoomen und verschieben. Zwei Finger kurz tippen: Rückgängig.</dd>'+
@@ -687,7 +687,7 @@ function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('p',
  '<dt>Zwiebel und Vorschau</dt><dd>Zwiebel zeigt den vorigen Frame durchscheinend, damit du Phasen nachzeichnen kannst. Vorschau spielt alle Frames mit der eingestellten FPS ab.</dd>'+
  '<dt>Vorlage</dt><dd>Lädt ein Bild halbtransparent über die Leinwand zum Abpausen. Danach lässt sie sich verschieben (ziehen) und in der Größe anpassen; 1:1 heißt ein Bildpunkt gleich ein Pixel, unter Vorlage › Pixelgenau gibst du an, wie stark eine Pixel-Grafik vergrößert ist. Scharf zeigt die Pixel der Vorlage kantig. Der Vorlage-Knopf oben (Taste V) blendet sie schnell aus und ein, ohne dass sie verrutscht; der Regler-Knopf daneben öffnet die Einstellungen. Am PC verschieben die Pfeiltasten um 1 Pixel, mit Umschalt um 0,1. Die Vorlage wird nicht gespeichert und nicht exportiert.</dd>'+
  '<dt>Speichern</dt><dd>Passiert automatisch. Wenn du in Claude angemeldet bist, liegen deine Projekte in deinem Konto und erscheinen auf Tablet und PC gleichermaßen. Sonst nur in diesem Browser.</dd>'+
- '<dt>Weiter in Pixelorama</dt><dd>Export › Alle Frames (Spritesheet) als PNG in 1×. In Pixelorama das PNG importieren, als Spritesheet laden und die Anzahl der Frames horizontal angeben. Einzelne Bilder lassen sich auch direkt öffnen.</dd>'}))})}
+ '<dt>Pixelorama-Dateien</dt><dd>Unter Projekte › Projekt öffnen kannst du .pxo-Dateien aus Pixelorama 1.0 oder neuer laden. Pixel-Ebenen, Frames, Sichtbarkeit, FPS und die Projektpalette werden übernommen; Gruppen werden aufgelöst, Deckkraft wird in die Pixel eingerechnet. Höchstens 256 × 256 Pixel.</dd><dt>Weiter in Pixelorama</dt><dd>Export › Alle Frames (Spritesheet) als PNG in 1×. In Pixelorama das PNG importieren, als Spritesheet laden und die Anzahl der Frames horizontal angeben. Einzelne Bilder lassen sich auch direkt öffnen.</dd>'}))})}
 
 function refFit(){const P=S.proj,im=S.ref;if(!im)return;S.refS=Math.min(P.w/im.width,P.h/im.height);S.refX=(P.w-im.width*S.refS)/2;S.refY=(P.h-im.height*S.refS)/2;updSelBar();req()}
 function refScale(f,abs){const P=S.proj,im=S.ref;if(!im)return;const cx=S.refX+im.width*S.refS/2,cy=S.refY+im.height*S.refS/2;S.refS=clamp(abs?f:S.refS*f,.005,64);S.refX=cx-im.width*S.refS/2;S.refY=cy-im.height*S.refS/2;updSelBar();req()}
@@ -737,6 +737,41 @@ function exportDialog(){if(S.ol)endOutline();if(S.float)commitFloat();const P=S.
   m.append(seg([['frame','Aktueller Frame'],['sheet','Alle Frames (Spritesheet)'],['json','Projektdatei']],kind,v=>{kind=v;upd()}),scaleWrap,colsWrap,prev,info,
    el('div',{className:'row'},shareB,saveB,el('button',{className:'b ghost',textContent:'Schließen',on:{click:closeModal}})),shareB.hidden?null:el('p',{className:'mute',textContent:'Teilen öffnet das Teilen-Menü des Tablets, zum Beispiel für Quick Share an den PC, Google Drive oder Mail an dich selbst.'}));
   upd()})}
+
+/* ---------- Pixelorama .pxo import ---------- */
+async function readZip(buf){const u8=new Uint8Array(buf),dv=new DataView(buf);let e=-1;
+ for(let i=u8.length-22;i>=Math.max(0,u8.length-66000);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+ if(e<0)throw new Error('kein ZIP');const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const files=new Map();
+ for(let k=0;k<n;k++){if(dv.getUint32(p,true)!==0x02014b50)break;const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lho=dv.getUint32(p+42,true);
+  const name=new TextDecoder().decode(u8.subarray(p+46,p+46+nl));files.set(name,{method,csize,lho});p+=46+nl+xl+cl}
+ const get=async name=>{const f=files.get(name);if(!f)return null;const l=f.lho,start=l+30+dv.getUint16(l+26,true)+dv.getUint16(l+28,true),raw=u8.subarray(start,start+f.csize);
+  if(f.method===0)return raw.slice();if(f.method!==8)throw new Error('Kompression '+f.method);
+  const ds=new DecompressionStream('deflate-raw');const out=new Response(new Blob([raw]).stream().pipeThrough(ds));return new Uint8Array(await out.arrayBuffer())};
+ return{files,get}}
+function vec2(v,def){if(v&&typeof v==='object'&&'x'in v)return[v.x|0,v.y|0];const m=typeof v==='string'&&v.match(/(-?\d+)\s*,\s*(-?\d+)/);return m?[+m[1],+m[2]]:def}
+async function importPxo(file){
+ if(typeof DecompressionStream==='undefined'){toast('Dieser Browser kann .pxo nicht entpacken, bitte Chrome, Edge oder Safari aktuell nutzen');return}
+ let z,d;try{z=await readZip(await file.arrayBuffer());const j=await z.get('data.json');if(!j)throw 0;d=JSON.parse(new TextDecoder().decode(j))}
+ catch(e){toast('Diese .pxo konnte nicht gelesen werden. Sie muss mit Pixelorama 1.0 oder neuer gespeichert sein.');return}
+ const W=d.size_x|0,H=d.size_y|0;if(W<1||H<1){toast('In der .pxo fehlt die Bildgröße');return}if(W>256||H>256){toast('Das Bild ist '+W+' × '+H+' groß, Pixelwerk kann höchstens 256 × 256');return}
+ const L=Array.isArray(d.layers)?d.layers:[],F=Array.isArray(d.frames)?d.frames:[];
+ const isVis=i=>{let k=i,g=0;while(k>=0&&k<L.length&&g++<64){if(L[k].visible===false)return false;k=L[k].parent??-1}return true};
+ let pix=L.map((l,i)=>i).filter(i=>(L[i].type??0)===0);if(!pix.length||!F.length){toast('In der .pxo sind keine Pixel-Ebenen');return}
+ const cut=[];if(pix.length>32){pix=pix.slice(0,32);cut.push('nur die ersten 32 Ebenen')}let frames=F;if(F.length>256){frames=F.slice(0,256);cut.push('nur die ersten 256 Frames')}
+ await saveNow();
+ const P=makeProject(file.name.replace(/\.pxo$/i,'').slice(0,60)||'Pixelorama',W,H,16);
+ P.layers=pix.map((i,n)=>({name:String(L[i].name||('Ebene '+(n+1))).slice(0,40),visible:isVis(i)}));P.frames=[];P.fps=clamp(Math.round(+d.fps||8),1,30);
+ let miss=0;
+ for(let fi=0;fi<frames.length;fi++){const cels=[];
+  for(const li of pix){const a=newCell(W,H),cel=(frames[fi].cels||[])[li]||{};const[iw,ih]=vec2(cel.image_size,[W,H]),[ox,oy]=vec2(cel.offset,[0,0]);
+   const op=clamp((+(L[li].opacity??1))*(+(cel.opacity??1)),0,1);const raw=await z.get('image_data/frames/'+(fi+1)+'/layer_'+(li+1));
+   if(raw&&raw.length===iw*ih*4){for(let y=0;y<ih;y++){const ty=y+oy;if(ty<0||ty>=H)continue;for(let x=0;x<iw;x++){const tx=x+ox;if(tx<0||tx>=W)continue;const s=(y*iw+x)*4,t=(ty*W+tx)*4;if(!raw[s+3])continue;a[t]=raw[s];a[t+1]=raw[s+1];a[t+2]=raw[s+2];a[t+3]=Math.round(raw[s+3]*op)}}}
+   else if(raw)miss++;
+   cels.push(a)}
+  P.frames.push({cells:cels})}
+ try{const pal=(d.palettes||[]).map(o=>Object.values(o)[0]).find(Boolean);if(pal){const c=parsePalette(typeof pal==='string'?pal:JSON.stringify(pal),'json');if(c.length)P.palette=c}}catch(e){}
+ setProject(P);S.unsaved=true;saveNow();closeModal();
+ toast(P.frames.length+' Frame(s), '+P.layers.length+' Ebene(n) aus Pixelorama geladen'+(cut.length?' ('+cut.join(', ')+')':'')+(miss?', '+miss+' Bild(er) nicht lesbar':''))}
 
 /* ---------- palette import ---------- */
 function parsePalette(text,ext){const cols=[];const add=(r,g,b)=>{if(cols.length>=256)return;const h=hex(clamp(r|0,0,255),clamp(g|0,0,255),clamp(b|0,0,255));if(!cols.includes(h))cols.push(h)};
@@ -830,7 +865,7 @@ function setProject(P){S.proj=P;S.ol=null;S.sel=null;S.float=null;S.lasso=null;i
 async function projectsDialog(){await saveNow();if(cloud)await syncFromCloud();
  const list=(await dbAll()).map(sanitize).filter(d=>d&&!d.deleted).sort((a,b)=>b.updated-a.updated);
  openModal('Projekte',m=>{
-  m.append(el('div',{className:'row'},el('button',{className:'b pri',on:{click:newDialog}},svgEl('plus'),'Neues Projekt'),fileBtn('Bild oder Spritesheet importieren','image/png,image/gif,image/webp,image/jpeg',importImage),fileBtn('Projektdatei öffnen','.json,application/json',importFile),el('button',{className:'b ghost',textContent:'Größe und Raster',on:{click:resizeDialog}})),
+  m.append(el('div',{className:'row'},el('button',{className:'b pri',on:{click:newDialog}},svgEl('plus'),'Neues Projekt'),fileBtn('Bild oder Spritesheet importieren','image/png,image/gif,image/webp,image/jpeg',importImage),fileBtn('Projekt öffnen (.pxo oder .json)','.pxo,.json,application/json,application/zip',f=>/\.pxo$/i.test(f.name)?importPxo(f):importFile(f)),el('button',{className:'b ghost',textContent:'Größe und Raster',on:{click:resizeDialog}})),
    el('p',{className:'mute',textContent:cloud?'Deine Projekte liegen in deinem Claude-Konto und erscheinen auf allen Geräten, auf denen du angemeldet bist.':'Projekte liegen nur in diesem Browser. Zum PC bringst du sie über Export › Projektdatei oder als PNG.'}));
   const box=el('div',{className:'plist'});
   for(const d of list){const isCur=S.proj&&d.id===S.proj.id;
