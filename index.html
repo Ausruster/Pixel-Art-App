@@ -251,7 +251,7 @@ function el(t,p,...k){const e=document.createElement(t);for(const [a,v] of Objec
 const svgEl=n=>{const s=document.createElement('span');s.style.display='contents';s.innerHTML=ic(n);return s};
 
 /* ---------- state ---------- */
-const S={proj:null,frame:0,layer:0,tool:'pencil',prevTool:'pencil',size:1,color:'#181425',pp:true,filled:false,mx:false,my:false,grid:true,tile:false,onion:false,finger:'draw',fingerSet:false,zoom:8,panX:0,panY:0,fitted:false,hover:null,ref:null,refOn:true,refAlpha:.4,playing:false,recent:[],palEdit:false,bg:'chk',side:true,sel:null,float:null,clip:null,lasso:null,unsaved:false,pristine:false};
+const S={proj:null,frame:0,layer:0,tool:'pencil',prevTool:'pencil',size:1,color:'#181425',pp:true,filled:false,mx:false,my:false,grid:true,tile:false,onion:false,finger:'draw',fingerSet:false,zoom:8,panX:0,panY:0,fitted:false,hover:null,ref:null,refOn:true,refAlpha:.4,playing:false,recent:[],palEdit:false,bg:'chk',side:true,sel:null,float:null,clip:null,lasso:null,refX:0,refY:0,refS:1,refSharp:true,refEdit:false,unsaved:false,pristine:false};
 try{const s=JSON.parse(localStorage.getItem('pw.set')||'{}');for(const k of ['pp','grid','finger','fingerSet','bg','side'])if(k in s)S[k]=s[k]}catch(e){}
 function saveSet(){try{localStorage.setItem('pw.set',JSON.stringify({pp:S.pp,grid:S.grid,finger:S.finger,fingerSet:S.fingerSet,bg:S.bg,side:S.side}))}catch(e){}}
 let cloud=null,dl=null,idb=null;
@@ -343,6 +343,7 @@ function flipFloat(hz){const f=S.float;if(!f)return;const d=new Uint8ClampedArra
 function selectAll(){if(S.float)return;const P=S.proj;S.sel=makeSel(new Uint8Array(P.w*P.h).fill(1));updSelBar();req()}
 function clearSel(){S.sel=null;updSelBar();req()}
 function updSelBar(){const bar=$('#selbar');const B=(t,f,pri)=>el('button',{className:'b '+(pri?'pri':'ghost'),textContent:t,on:{click:f}});const it=[];
+ if(S.refEdit){it.push(el('span',{className:'mute',textContent:'Vorlage '+refPct(),style:'align-self:center;padding:0 6px;white-space:nowrap'}),B('−10 %',()=>refScale(1/1.1)),B('−1 %',()=>refScale(1/1.01)),B('+1 %',()=>refScale(1.01)),B('+10 %',()=>refScale(1.1)),B('1:1',()=>refScale(1,true)),B('Einpassen',refFit),B(S.refSharp?'Weich':'Scharf',()=>{S.refSharp=!S.refSharp;updSelBar();req()}),B('Fertig',()=>setRefEdit(false),true));bar.replaceChildren(...it);bar.hidden=false;return}
  if(S.float)it.push(B('Spiegeln ↔',()=>flipFloat(true)),B('Spiegeln ↕',()=>flipFloat(false)),B('Verwerfen',cancelFloat),B('Fertig',commitFloat,true));
  else{if(S.sel)it.push(B('Kopieren',()=>copySel(false)),B('Ausschneiden',()=>copySel(true)),B('Löschen',delSel));if(S.clip)it.push(B('Einfügen',pasteClip,!S.sel));if(S.sel)it.push(B('Aufheben',clearSel))}
  bar.replaceChildren(...it);bar.hidden=!it.length}
@@ -352,6 +353,7 @@ let st=null;
 function inArea(p){const P=S.proj;return S.tile?(p.x>=-P.w&&p.y>=-P.h&&p.x<2*P.w&&p.y<2*P.h):(p.x>=0&&p.y>=0&&p.x<P.w&&p.y<P.h)}
 function begin(p,e){
  const P=S.proj;let tool=S.tool;const base={id:e.pointerId,ptype:e.pointerType,start:p};
+ if(S.refEdit&&S.ref){st={...base,tool:'refdrag',f0:toFp(e),rx:S.refX,ry:S.refY};return}
  if(S.float){st={...base,tool:'drag',fx:S.float.x,fy:S.float.y};return}
  if(tool==='lasso'||tool==='select'){const f=toFp(e);st={...base,tool,pts:[f],moved:false};S.lasso=tool==='lasso'?[f]:null;req();return}
  if(tool==='move'&&S.sel){if(!P.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}liftSel();st={...base,tool:'drag',fx:S.float.x,fy:S.float.y};return}
@@ -374,6 +376,7 @@ function addPt(p){const pts=st.pts,last=pts[pts.length-1];const seg=last?line(la
   if(S.pp&&S.size===1&&st.tool==='pencil'&&pts.length>=3){const A=pts[pts.length-3],B=pts[pts.length-2],C=pts[pts.length-1];
    if((A.x===B.x||A.y===B.y)&&(C.x===B.x||C.y===B.y)&&A.x!==C.x&&A.y!==C.y){sym(B.x,B.y,(x,y)=>cpPx(st.a,st.before,x,y));pts.splice(pts.length-2,1)}}}}
 function moveStroke(p,fp){const t=st.tool;if(t==='picker'){pick(p);return}
+ if(t==='refdrag'){S.refX=st.rx+fp.x-st.f0.x;S.refY=st.ry+fp.y-st.f0.y;req();return}
  if(t==='drag'){S.float.x=st.fx+p.x-st.start.x;S.float.y=st.fy+p.y-st.start.y;req();return}
  if(t==='lasso'){const L=st.pts[st.pts.length-1];if(Math.hypot(fp.x-L.x,fp.y-L.y)>.3){st.pts.push(fp);st.moved=true;S.lasso=st.pts;req()}return}
  if(t==='select'){st.end=p;st.moved=st.moved||p.x!==st.start.x||p.y!==st.start.y;const x0=Math.min(st.start.x,p.x),x1=Math.max(st.start.x,p.x)+1,y0=Math.min(st.start.y,p.y),y1=Math.max(st.start.y,p.y)+1;S.lasso=[{x:x0,y:y0},{x:x1,y:y0},{x:x1,y:y1},{x:x0,y:y1}];req();return}
@@ -386,10 +389,10 @@ function endStroke(){if(!st)return;const t=st.tool,had=!!st.a;
  if(t==='lasso'||t==='select'){const o=st;st=null;S.lasso=null;
   if(!o.moved)S.sel=null;else S.sel=makeSel(t==='lasso'?polyMask(o.pts):rectMask(o.start,o.end||o.start));
   updSelBar();req();return}
- if(t==='drag'){st=null;req();return}
+ if(t==='drag'||t==='refdrag'){st=null;req();return}
  st=null;
  if(had){thumb(S.frame);layerThumbs();scheduleSave()}else if(t==='picker'&&S.tool==='picker')setTool(S.prevTool);req()}
-function cancelStroke(){if(!st)return;if(st.tool==='lasso'||st.tool==='select'||st.tool==='drag'){st=null;S.lasso=null;req();return}if(st.a){st.a.set(st.before);markDirty(st.a);U.pop();updUndo()}st=null;req()}
+function cancelStroke(){if(!st)return;if(st.tool==='lasso'||st.tool==='select'||st.tool==='drag'||st.tool==='refdrag'){st=null;S.lasso=null;req();return}if(st.a){st.a.set(st.before);markDirty(st.a);U.pop();updUndo()}st=null;req()}
 
 /* ---------- view ---------- */
 let needs=false;
@@ -407,7 +410,7 @@ function render(){needs=false;const P=S.proj;if(!P)return;
  drawBg(P,ox,oy,cw,ch);
  if(S.onion&&P.frames.length>1){const n=P.frames.length;ctx.globalAlpha=.3;ctx.drawImage(composite((S.frame-1+n)%n,onC),ox,oy,cw,ch);if(n>2){ctx.globalAlpha=.14;ctx.drawImage(composite((S.frame+1)%n,onC),ox,oy,cw,ch)}ctx.globalAlpha=1}
  ctx.drawImage(img,ox,oy,cw,ch);
- if(S.ref&&S.refOn){const im=S.ref,s=Math.min(cw/im.width,ch/im.height),rw=im.width*s,rh=im.height*s;ctx.globalAlpha=S.refAlpha;ctx.imageSmoothingEnabled=true;ctx.drawImage(im,ox+(cw-rw)/2,oy+(ch-rh)/2,rw,rh);ctx.imageSmoothingEnabled=false;ctx.globalAlpha=1}
+ if(S.ref&&S.refOn){const im=S.ref,rx=ox+S.refX*z,ry=oy+S.refY*z,rw=im.width*S.refS*z,rh=im.height*S.refS*z;ctx.globalAlpha=S.refEdit?Math.max(S.refAlpha,.55):S.refAlpha;ctx.imageSmoothingEnabled=!S.refSharp;ctx.drawImage(im,rx,ry,rw,rh);ctx.imageSmoothingEnabled=false;ctx.globalAlpha=1;if(S.refEdit){ctx.save();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.strokeRect(rx,ry,rw,rh);ctx.setLineDash([6,5]);ctx.strokeStyle='#2f7de1';ctx.strokeRect(rx,ry,rw,rh);ctx.restore()}}
  ctx.lineWidth=1;
  if(S.grid){
   if(z>=6){ctx.strokeStyle=TC.grid;ctx.beginPath();for(let i=1;i<P.w;i++){const x=Math.round(ox+i*z)+.5;ctx.moveTo(x,oy);ctx.lineTo(x,oy+ch)}for(let i=1;i<P.h;i++){const y=Math.round(oy+i*z)+.5;ctx.moveTo(ox,y);ctx.lineTo(ox+cw,y)}ctx.stroke()}
@@ -417,7 +420,7 @@ function render(){needs=false;const P=S.proj;if(!P)return;
  if(S.float){const f=S.float;ctx.drawImage(f.c,ox+f.x*z,oy+f.y*z,f.w*z,f.h*z);ctx.save();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.strokeRect(ox+f.x*z,oy+f.y*z,f.w*z,f.h*z);ctx.setLineDash([6,5]);ctx.strokeStyle=TC.acc;ctx.strokeRect(ox+f.x*z,oy+f.y*z,f.w*z,f.h*z);ctx.restore()}
  if(S.sel){ctx.save();ctx.translate(ox,oy);ctx.scale(z,z);ctx.lineWidth=2/z;ctx.strokeStyle='#fff';ctx.stroke(S.sel.path);ctx.setLineDash([5/z,4/z]);ctx.strokeStyle=TC.acc;ctx.stroke(S.sel.path);ctx.restore()}
  if(S.lasso&&S.lasso.length>1){ctx.save();ctx.beginPath();S.lasso.forEach((p,i)=>{const x=ox+p.x*z,y=oy+p.y*z;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle='rgba(232,85,61,.12)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();ctx.setLineDash([6,5]);ctx.strokeStyle=TC.acc;ctx.stroke();ctx.restore()}
- const h=S.hover&&inArea(S.hover)&&!S.float&&S.tool!=='lasso'&&S.tool!=='select'?S.hover:null;
+ const h=S.hover&&inArea(S.hover)&&!S.float&&!S.refEdit&&S.tool!=='lasso'&&S.tool!=='select'?S.hover:null;
  if(h&&!gest&&S.tool!=='move'&&S.tool!=='fill'){const s=S.tool==='picker'?1:S.size,o=Math.floor((s-1)/2);ctx.strokeStyle=TC.acc;ctx.lineWidth=1.5;ctx.strokeRect(ox+(h.x-o)*z,oy+(h.y-o)*z,s*z,s*z)}
  $('#pos').textContent=h&&h.x>=0&&h.y>=0&&h.x<P.w&&h.y<P.h?(h.x+', '+h.y):(P.w+' × '+P.h);
 }
@@ -486,6 +489,8 @@ window.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&k==='x'){e.preventDefault();copySel(true);return}
  if((e.ctrlKey||e.metaKey)&&k==='v'){e.preventDefault();pasteClip();return}
  if((e.ctrlKey||e.metaKey)&&k==='a'){e.preventDefault();selectAll();return}
+ if(S.refEdit&&k.startsWith('arrow')){e.preventDefault();const d=e.shiftKey?.1:1;if(k==='arrowleft')S.refX-=d;if(k==='arrowright')S.refX+=d;if(k==='arrowup')S.refY-=d;if(k==='arrowdown')S.refY+=d;req();return}
+ if(k==='escape'&&S.refEdit){setRefEdit(false);return}
  if(k==='escape'){if(S.float)cancelFloat();else clearSel();return}
  if(k==='enter'&&S.float){commitFloat();return}
  if((k==='delete'||k==='backspace')&&S.sel){delSel();return}
@@ -624,17 +629,24 @@ function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('dl'
  '<dt>Raster und Hintergrund</dt><dd>Feines Pixelraster ab etwa 6-fachem Zoom, dazu kräftigere Linien im Kachel-Raster des Projekts. Das Raster stellst du unter Projekte › Größe und Raster ein. Das Schachbrett im Hintergrund folgt den Pixeln; wem es zu unruhig ist, schaltet oben auf Hell oder Dunkel.</dd><dt>Farben und Ebenen</dt><dd>Das Farbfeld in der Werkzeugleiste klappt die Farben und Ebenen ein und aus, so hast du mehr Platz zum Zeichnen.</dd>'+
  '<dt>Pixel-perfekt</dt><dd>Entfernt beim Freihand-Zeichnen mit 1 Pixel die doppelten Ecken, damit Linien sauber treppig bleiben.</dd>'+
  '<dt>Zwiebel und Vorschau</dt><dd>Zwiebel zeigt den vorigen Frame durchscheinend, damit du Phasen nachzeichnen kannst. Vorschau spielt alle Frames mit der eingestellten FPS ab.</dd>'+
- '<dt>Vorlage</dt><dd>Lädt ein Bild halbtransparent über die Leinwand zum Abpausen. Die Vorlage wird nicht gespeichert und nicht exportiert.</dd>'+
+ '<dt>Vorlage</dt><dd>Lädt ein Bild halbtransparent über die Leinwand zum Abpausen. Danach lässt sie sich verschieben (ziehen) und in der Größe anpassen; 1:1 heißt ein Bildpunkt gleich ein Pixel, unter Vorlage › Pixelgenau gibst du an, wie stark eine Pixel-Grafik vergrößert ist. Scharf zeigt die Pixel der Vorlage kantig. Am PC verschieben die Pfeiltasten um 1 Pixel, mit Umschalt um 0,1. Die Vorlage wird nicht gespeichert und nicht exportiert.</dd>'+
  '<dt>Speichern</dt><dd>Passiert automatisch. Wenn du in Claude angemeldet bist, liegen deine Projekte in deinem Konto und erscheinen auf Tablet und PC gleichermaßen. Sonst nur in diesem Browser.</dd>'+
  '<dt>Weiter in Pixelorama</dt><dd>Export › Alle Frames (Spritesheet) als PNG in 1×. In Pixelorama das PNG importieren, als Spritesheet laden und die Anzahl der Frames horizontal angeben. Einzelne Bilder lassen sich auch direkt öffnen.</dd>'}))})}
 
+function refFit(){const P=S.proj,im=S.ref;if(!im)return;S.refS=Math.min(P.w/im.width,P.h/im.height);S.refX=(P.w-im.width*S.refS)/2;S.refY=(P.h-im.height*S.refS)/2;updSelBar();req()}
+function refScale(f,abs){const P=S.proj,im=S.ref;if(!im)return;const cx=S.refX+im.width*S.refS/2,cy=S.refY+im.height*S.refS/2;S.refS=clamp(abs?f:S.refS*f,.005,64);S.refX=cx-im.width*S.refS/2;S.refY=cy-im.height*S.refS/2;updSelBar();req()}
+function refPct(){return S.refS>=.1?Math.round(S.refS*1000)/10+' %':Math.round(S.refS*10000)/100+' %'}
+function setRefEdit(on){S.refEdit=on&&!!S.ref;if(S.refEdit){S.refOn=true;syncToggles();toast('Vorlage ziehen zum Verschieben, Größe unten anpassen')}updSelBar();req()}
 function refDialog(){openModal('Vorlage zum Abpausen',m=>{
  const r=el('input',{type:'range',id:'refa',min:5,max:95,value:Math.round(S.refAlpha*100),className:'in',on:{input:e=>{S.refAlpha=e.target.value/100;req()}}});
  m.append(el('p',{className:'mute',textContent:'Ein Bild liegt halbtransparent über der Leinwand. Es wird weder gespeichert noch exportiert.'}),
-  el('div',{className:'row'},fileBtn('Bild wählen','image/*',f=>{const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{S.ref=im;S.refOn=true;syncToggles();req();closeModal()};im.onerror=()=>toast('Bild konnte nicht gelesen werden');im.src=u}),
+  el('div',{className:'row'},fileBtn('Bild wählen','image/*',f=>{const u=URL.createObjectURL(f);const im=new Image();im.onload=()=>{S.ref=im;S.refOn=true;refFit();syncToggles();closeModal();setRefEdit(true)};im.onerror=()=>toast('Bild konnte nicht gelesen werden');im.src=u}),
    S.ref?el('button',{className:'b ghost',textContent:S.refOn?'Ausblenden':'Einblenden',on:{click:()=>{S.refOn=!S.refOn;syncToggles();req();closeModal()}}}):null,
-   S.ref?el('button',{className:'b ghost',textContent:'Entfernen',on:{click:()=>{S.ref=null;syncToggles();req();closeModal()}}}):null),
-  ...field('Deckkraft',r))})}
+   S.ref?el('button',{className:'b ghost',textContent:'Entfernen',on:{click:()=>{S.ref=null;S.refEdit=false;updSelBar();syncToggles();req();closeModal()}}}):null),
+  S.ref?el('div',{className:'row'},el('button',{className:'b pri',textContent:'Größe und Position anpassen',on:{click:()=>{closeModal();setRefEdit(true)}}})):null,
+  ...field('Deckkraft',r),
+  S.ref?el('label',{className:'f',htmlFor:'refpx',textContent:'Pixelgenau: wie viele Bildpunkte der Vorlage sind ein Pixel? (z. B. 4 bei einer 4-fach vergrößerten Pixel-Grafik)'}):null,
+  S.ref?el('div',{className:'row'},el('input',{className:'in',id:'refpx',type:'number',min:0.1,step:0.5,value:Math.round(10/S.refS)/10,style:'width:120px'}),el('button',{className:'b ghost',textContent:'Übernehmen',on:{click:()=>{const n=+$('#refpx').value;if(!(n>0)){toast('Bitte eine Zahl größer 0 eingeben');return}S.refS=1/n;S.refX=Math.round(S.refX);S.refY=Math.round(S.refY);closeModal();setRefEdit(true)}}})):null)})}
 
 /* ---------- export ---------- */
 function safeName(n){return(n||'pixelwerk').replace(/[^\wäöüÄÖÜß\- ]+/g,'').trim().replace(/\s+/g,'_')||'pixelwerk'}
