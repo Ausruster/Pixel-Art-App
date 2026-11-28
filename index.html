@@ -380,6 +380,7 @@ function begin(p,e){
  if(!inArea(p))return;
  if(e.altKey)tool='picker';
  if(e.pointerType==='pen'&&(e.buttons&32))tool='eraser';
+ if(e.pointerType==='mouse'&&e.button===1)tool='eraser';
  if(tool==='picker'){st={tool,id:e.pointerId,ptype:e.pointerType};pick(p);return}
  if(!P.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}
  pushUndo();
@@ -465,9 +466,9 @@ cv.addEventListener('pointerdown',e=>{
   if(t.length>=2){if(st&&st.ptype==='touch')cancelStroke();startPinch(t);return}
   if(S.finger==='move'||gestUsed){startPan(e);return}
  }
- if(e.pointerType==='mouse'&&(e.button===1||e.button===2||spaceDown)){startPan(e);return}
+ if(e.pointerType==='mouse'&&(e.button===2||spaceDown)){startPan(e);return}
  if(gest||st)return;
- if(e.pointerType==='mouse'&&e.button!==0)return;
+ if(e.pointerType==='mouse'&&e.button!==0&&e.button!==1)return;
  begin(toPx(e),e);
 });
 cv.addEventListener('pointermove',e=>{
@@ -496,6 +497,8 @@ function up(e){
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch'&&!st){S.hover=null;req()}});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault()});
+cv.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault()});
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,S.zoom*Math.exp(-e.deltaY*.0015))},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 window.addEventListener('keydown',e=>{
@@ -647,7 +650,7 @@ function resizeDialog(){const P=S.proj;let anchor='c';openModal('Leinwand-Größ
 function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('dl',{className:'help',html:
  '<dt>Tablet mit Stift</dt><dd>Der Stift malt. Sobald ein Stift erkannt ist, verschieben Finger nur noch die Ansicht, so stört die aufgelegte Hand nicht. Umschalten oben mit „Finger malt / schiebt“.</dd>'+
  '<dt>Gesten</dt><dd>Zwei Finger: zoomen und verschieben. Zwei Finger kurz tippen: Rückgängig.</dd>'+
- '<dt>Am PC</dt><dd>Mausrad zoomt, rechte oder mittlere Maustaste oder gedrückte Leertaste verschiebt. Alt + Klick nimmt eine Farbe auf. Tasten: B Stift, E Radierer, G Füllen, I Pipette, L Linie, R Rechteck, O Ellipse, M Verschieben, [ ] Pinselgröße, Pfeiltasten Frames, 0 Einpassen, Strg+Z / Strg+Y.</dd>'+
+ '<dt>Am PC</dt><dd>Mausrad zoomt, mittlere Maustaste (Rad drücken) radiert, rechte Maustaste oder gedrückte Leertaste verschiebt. Alt + Klick nimmt eine Farbe auf. Tasten: B Stift, E Radierer, G Füllen, I Pipette, L Linie, R Rechteck, O Ellipse, M Verschieben, [ ] Pinselgröße, Pfeiltasten Frames, 0 Einpassen, Strg+Z / Strg+Y.</dd>'+
  '<dt>Auswahl, Kopieren, Einfügen</dt><dd>Mit Lasso (S) umfährst du einen Bereich frei, mit Rechteck-Auswahl (Q) ziehst du einen Kasten. Unten erscheinen Kopieren, Ausschneiden, Löschen. Dann zu einer anderen Ebene oder einem anderen Frame wechseln und Einfügen tippen: das Stück liegt an derselben Stelle wie im Original, lässt sich verschieben und spiegeln und wird mit Fertig festgesetzt. Mit Verschieben (M) bewegst du eine Auswahl direkt. Kopiert wird immer aus der aktiven Ebene. Strg+C, Strg+X, Strg+V, Strg+A, Entf, Enter und Esc gehen am PC auch.</dd>'+
  '<dt>Paletten aus Dateien</dt><dd>Unter Palette › Aus Datei lädst du Paletten als GIMP .gpl, .hex, Paint.NET .txt, JASC .pal, Pixelorama .json oder als Bild (z. B. Paletten-PNG von Lospec). Du kannst die Palette ersetzen oder anhängen.</dd><dt>Speichern</dt><dd>Gespeichert wird automatisch kurz nach jeder Änderung. Der Speichern-Knopf oben (Strg+S) speichert sofort; ein Punkt darauf zeigt, dass noch etwas offen ist.</dd>'+
  '<dt>Kachel</dt><dd>Zeigt die Zeichnung 3×3 wiederholt. Wer über den Rand malt, landet auf der gegenüberliegenden Seite. Ideal für nahtlose Boden- und Wandkacheln im RPG.</dd>'+
