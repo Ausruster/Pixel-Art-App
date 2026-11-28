@@ -234,6 +234,7 @@ const I={
  move:'<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
  lasso:'<path d="M12 4c5 0 8 2.5 8 5.5S16.5 15 12 15 4 12.5 4 9.5 7 4 12 4z" stroke-dasharray="3 2.5"/><path d="M7.5 14c-1.2 2-.2 4 1.8 4s2 2 1 3"/>',
  select:'<rect x="4" y="4" width="16" height="16" stroke-dasharray="3 2.5"/>',
+ outline:'<rect x="8" y="8" width="8" height="8" fill="currentColor" stroke="none"/><rect x="4" y="4" width="16" height="16" rx="1"/>',
  mx:'<path d="M12 3v18" stroke-dasharray="2 3"/><path d="M9 7l-5 5 5 5z"/><path d="M15 7l5 5-5 5z"/>',
  my:'<path d="M3 12h18" stroke-dasharray="2 3"/><path d="M7 9l5-5 5 5z"/><path d="M7 15l5 5 5-5z"/>',
  pp:'<path d="M4 19h4v-4h4v-4h4V7h4"/>',
@@ -271,7 +272,7 @@ function el(t,p,...k){const e=document.createElement(t);for(const [a,v] of Objec
 const svgEl=n=>{const s=document.createElement('span');s.style.display='contents';s.innerHTML=ic(n);return s};
 
 /* ---------- state ---------- */
-const S={proj:null,frame:0,layer:0,tool:'pencil',prevTool:'pencil',size:1,color:'#181425',pp:true,filled:false,mx:false,my:false,grid:true,tile:false,onion:false,finger:'draw',fingerSet:false,zoom:8,panX:0,panY:0,fitted:false,hover:null,ref:null,refOn:true,refAlpha:.4,playing:false,recent:[],palEdit:false,bg:'chk',side:true,sel:null,float:null,clip:null,lasso:null,refX:0,refY:0,refS:1,refSharp:true,refEdit:false,unsaved:false,pristine:false};
+const S={proj:null,frame:0,layer:0,tool:'pencil',prevTool:'pencil',size:1,color:'#181425',pp:true,filled:false,mx:false,my:false,grid:true,tile:false,onion:false,finger:'draw',fingerSet:false,zoom:8,panX:0,panY:0,fitted:false,hover:null,ref:null,refOn:true,refAlpha:.4,playing:false,recent:[],palEdit:false,bg:'chk',side:true,sel:null,float:null,clip:null,lasso:null,ol:null,olCorners:false,refX:0,refY:0,refS:1,refSharp:true,refEdit:false,unsaved:false,pristine:false};
 try{const s=JSON.parse(localStorage.getItem('pw.set')||'{}');for(const k of ['pp','grid','finger','fingerSet','bg','side'])if(k in s)S[k]=s[k]}catch(e){}
 function saveSet(){try{localStorage.setItem('pw.set',JSON.stringify({pp:S.pp,grid:S.grid,finger:S.finger,fingerSet:S.fingerSet,bg:S.bg,side:S.side}))}catch(e){}}
 let cloud=null,dl=null,idb=null;
@@ -325,7 +326,7 @@ const U=[],R=[];
 function snap(){const P=S.proj;return{w:P.w,h:P.h,layers:P.layers.map(l=>({...l})),frames:P.frames.map(f=>({cells:f.cells.map(c=>c.slice())})),palette:P.palette.slice(),frame:S.frame,layer:S.layer}}
 function pushUndo(){U.push(snap());if(U.length>80)U.shift();R.length=0;updUndo()}
 function applySnap(s){const P=S.proj;if(s.w!==P.w||s.h!==P.h)S.sel=null;P.w=s.w;P.h=s.h;P.layers=s.layers;P.frames=s.frames;P.palette=s.palette;S.frame=Math.min(s.frame,P.frames.length-1);S.layer=Math.min(s.layer,P.layers.length-1)}
-function undo(){if(st)return;if(S.float){cancelFloat();return}if(!U.length)return;R.push(snap());applySnap(U.pop());afterStruct()}
+function undo(){if(st)return;if(S.ol)endOutline();if(S.float){cancelFloat();return}if(!U.length)return;R.push(snap());applySnap(U.pop());afterStruct()}
 function redo(){if(st)return;if(!R.length)return;U.push(snap());applySnap(R.pop());afterStruct()}
 function updUndo(){$('#undo').disabled=!U.length;$('#redo').disabled=!R.length}
 function afterStruct(){renderPalette();renderLayers();renderFrames();updUndo();scheduleSave();req()}
@@ -364,14 +365,35 @@ function selectAll(){if(S.float)return;const P=S.proj;S.sel=makeSel(new Uint8Arr
 function clearSel(){S.sel=null;updSelBar();req()}
 function updSelBar(){const bar=$('#selbar');const B=(t,f,pri)=>el('button',{className:'b '+(pri?'pri':'ghost'),textContent:t,on:{click:f}});const it=[];
  if(S.refEdit){it.push(el('span',{className:'mute',textContent:'Vorlage '+refPct(),style:'align-self:center;padding:0 6px;white-space:nowrap'}),B('−10 %',()=>refScale(1/1.1)),B('−1 %',()=>refScale(1/1.01)),B('+1 %',()=>refScale(1.01)),B('+10 %',()=>refScale(1.1)),B('1:1',()=>refScale(1,true)),B('Einpassen',refFit),B(S.refSharp?'Weich':'Scharf',()=>{S.refSharp=!S.refSharp;updSelBar();req()}),B('Fertig',()=>setRefEdit(false),true));bar.replaceChildren(...it);bar.hidden=false;return}
+ if(S.ol){const o=S.ol,T=(t,on,f)=>el('button',{className:'b '+(on?'on':'ghost'),textContent:t,on:{click:f}});
+  it.push(el('span',{className:'mute',textContent:'Outline',style:'align-self:center;padding:0 6px'}),T('Ohne Ecken',!o.corners,()=>{o.corners=false;S.olCorners=false;applyOutline();updSelBar()}),T('Mit Ecken',o.corners,()=>{o.corners=true;S.olCorners=true;applyOutline();updSelBar()}),T('Alle Frames',o.all,()=>{o.all=!o.all;applyOutline();updSelBar()}),B('Fertig',endOutline,true));
+  bar.replaceChildren(...it);bar.hidden=false;return}
  if(S.float)it.push(B('Spiegeln ↔',()=>flipFloat(true)),B('Spiegeln ↕',()=>flipFloat(false)),B('Verwerfen',cancelFloat),B('Fertig',commitFloat,true));
  else{if(S.sel)it.push(B('Kopieren',()=>copySel(false)),B('Ausschneiden',()=>copySel(true)),B('Löschen',delSel));if(S.clip)it.push(B('Einfügen',pasteClip,!S.sel));if(S.sel)it.push(B('Aufheben',clearSel))}
  bar.replaceChildren(...it);bar.hidden=!it.length}
+
+/* ---------- outline ---------- */
+function outlineInto(a,src,corners,col){const P=S.proj,w=P.w,h=P.h,m=S.sel?S.sel.mask:null;let n=0;
+ const solid=(x,y)=>{if(S.tile){x=mod(x,w);y=mod(y,h)}else if(x<0||y<0||x>=w||y>=h)return false;const i=y*w+x;return src[i*4+3]>0&&(!m||m[i])};
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;if(src[i*4+3]>0)continue;
+  let hit=solid(x-1,y)||solid(x+1,y)||solid(x,y-1)||solid(x,y+1);if(!hit&&corners)hit=solid(x-1,y-1)||solid(x+1,y-1)||solid(x-1,y+1)||solid(x+1,y+1);
+  if(hit){a.set(col,i*4);n++}}return n}
+function applyOutline(){const P=S.proj,o=S.ol;if(!o)return 0;const scope=o.all?P.frames.map((f,i)=>i):[o.frame];let n=0;
+ for(const[fi,b]of o.before){const a=P.frames[fi].cells[o.layer];a.set(b);markDirty(a)}
+ for(const fi of scope){const a=P.frames[fi].cells[o.layer];if(!o.before.has(fi))o.before.set(fi,a.slice());n+=outlineInto(a,o.before.get(fi),o.corners,rgba(o.color));markDirty(a)}
+ thumbAll();layerThumbs();scheduleSave();req();return n}
+function startOutline(){if(S.float){toast('Erst die eingefügte Auswahl mit Fertig festsetzen');return}if(S.refEdit)setRefEdit(false);
+ const P=S.proj;if(!P.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}if(S.ol)endOutline();
+ pushUndo();S.ol={layer:S.layer,frame:S.frame,before:new Map(),corners:S.olCorners,all:false,color:S.color};
+ if(!applyOutline()){U.pop();updUndo();S.ol=null;toast(S.sel?'In der Auswahl ist nichts gemalt':'Auf dieser Ebene ist nichts gemalt');return}
+ updSelBar();toast('Outline gesetzt. Farbe wechseln färbt sie um.')}
+function endOutline(){if(!S.ol)return;S.ol=null;updSelBar()}
 
 /* ---------- strokes ---------- */
 let st=null;
 function inArea(p){const P=S.proj;return S.tile?(p.x>=-P.w&&p.y>=-P.h&&p.x<2*P.w&&p.y<2*P.h):(p.x>=0&&p.y>=0&&p.x<P.w&&p.y<P.h)}
 function begin(p,e){
+ if(S.ol)endOutline();
  const P=S.proj;let tool=S.tool;const base={id:e.pointerId,ptype:e.pointerType,start:p};
  if(S.refEdit&&S.ref){st={...base,tool:'refdrag',f0:toFp(e),rx:S.refX,ry:S.refY};return}
  if(S.float){st={...base,tool:'drag',fx:S.float.x,fy:S.float.y};return}
@@ -516,7 +538,9 @@ window.addEventListener('keydown',e=>{
  if(S.refEdit&&k.startsWith('arrow')){e.preventDefault();const d=e.shiftKey?.1:1;if(k==='arrowleft')S.refX-=d;if(k==='arrowright')S.refX+=d;if(k==='arrowup')S.refY-=d;if(k==='arrowdown')S.refY+=d;req();return}
  if(k==='escape'&&S.refEdit){setRefEdit(false);return}
  if(k==='escape'){if(S.float)cancelFloat();else clearSel();return}
+ if(k==='enter'&&S.ol){endOutline();return}
  if(k==='enter'&&S.float){commitFloat();return}
+ if(k==='k'){startOutline();return}
  if((k==='delete'||k==='backspace')&&S.sel){delSel();return}
  if(e.ctrlKey||e.metaKey||e.altKey)return;
  const map={b:'pencil',e:'eraser',g:'fill',i:'picker',l:'line',r:'rect',o:'ellipse',m:'move',s:'lasso',q:'select'};
@@ -543,6 +567,8 @@ function buildUI(){
  T.append(el('button',{className:'b',id:'t-filled',title:'Formen gefüllt',html:ic('filled'),on:{click:()=>toggle('filled')}}));
  T.append(el('button',{className:'b',id:'t-mx',title:'Spiegeln links/rechts',html:ic('mx'),on:{click:()=>toggle('mx')}}));
  T.append(el('button',{className:'b',id:'t-my',title:'Spiegeln oben/unten',html:ic('my'),on:{click:()=>toggle('my')}}));
+ T.append(el('div',{className:'tsep'}));
+ T.append(el('button',{className:'b',id:'t-ol',title:'Outline: 1-Pixel-Rand in der aktuellen Farbe um alles auf der Ebene (K)',html:ic('outline'),on:{click:startOutline}}));
  const ps=$('#palsel');for(const n of Object.keys(PAL))ps.append(el('option',{value:n,textContent:n}));
  ps.onchange=()=>{const n=ps.value;ps.value='';if(!PAL[n])return;pushUndo();S.proj.palette=palOf(n);renderPalette();scheduleSave();toast('Palette '+n+' geladen (Rückgängig möglich)')};
  $('#undo').onclick=undo;$('#redo').onclick=redo;
@@ -577,7 +603,7 @@ function setSize(n){S.size=clamp(n,1,4);$('#sz').textContent=S.size+'px';req()}
 function toggle(k){S[k]=!S[k];syncToggles();if(k==='tile'&&S.tile){const P=S.proj,W=cv.clientWidth,H=cv.clientHeight,z=Math.min(W/(P.w*2.2),H/(P.h*2.2));if(S.zoom>z){S.zoom=z>=1?Math.floor(z):z;S.panX=Math.round((W-P.w*S.zoom)/2);S.panY=Math.round((H-P.h*S.zoom)/2);updZoom()}}if(k==='pp'||k==='grid')saveSet();req()}
 function syncToggles(){$('#refSet').hidden=!S.ref;$('#finger').title=S.finger==='move'?'Finger schiebt (antippen zum Umschalten)':'Finger malt (antippen zum Umschalten)';for(const k of['pp','filled','mx','my'])$('#t-'+k).classList.toggle('on',S[k]);$('#grid').classList.toggle('on',S.grid);$('#tile').classList.toggle('on',S.tile);$('#onion').classList.toggle('on',S.onion);$('#refBtn').classList.toggle('on',!!(S.ref&&S.refOn));$('#finger').classList.toggle('on',S.finger==='move');$('#flab').textContent=S.finger==='move'?'Finger schiebt':'Finger malt';$('#bglab').textContent=BGS[S.bg]||'Schachbrett'}
 function setFinger(m,manual){S.finger=m;if(manual)S.fingerSet=true;syncToggles();saveSet()}
-function setColor(h,fromUser){h=h.toLowerCase();S.color=h;$('#cur').style.background=h;$('#hex').value=h;$('#cpick').value=h;const ci=$('#t-coli');if(ci)ci.style.background=h;document.querySelectorAll('#pal .sw').forEach(b=>b.classList.toggle('on',b.dataset.c===h));if(fromUser&&(S.tool==='eraser'||S.tool==='move'))setTool('pencil')}
+function setColor(h,fromUser){h=h.toLowerCase();S.color=h;if(S.ol&&fromUser){S.ol.color=h;applyOutline()}$('#cur').style.background=h;$('#hex').value=h;$('#cpick').value=h;const ci=$('#t-coli');if(ci)ci.style.background=h;document.querySelectorAll('#pal .sw').forEach(b=>b.classList.toggle('on',b.dataset.c===h));if(fromUser&&(S.tool==='eraser'||S.tool==='move'))setTool('pencil')}
 function addRecent(h){S.recent=[h,...S.recent.filter(x=>x!==h)].slice(0,10);const r=$('#recent');r.replaceChildren(...S.recent.map(c=>{const b=el('button',{className:'sw',title:c,on:{click:()=>setColor(c,true)}});b.style.background=c;return b}))}
 function renderPalette(){const g=$('#pal');g.replaceChildren(...S.proj.palette.map((h,i)=>{const b=el('button',{className:'sw'+(h===S.color?' on':''),title:h,'aria-label':'Farbe '+h,on:{click:()=>{if(S.palEdit){pushUndo();S.proj.palette.splice(i,1);renderPalette();scheduleSave()}else setColor(h,true)}}});b.dataset.c=h;b.style.background=h;return b}))}
 function renderLayers(){const P=S.proj,box=$('#layers');box.replaceChildren();
@@ -596,8 +622,8 @@ function renderFrames(){const P=S.proj,box=$('#frames');box.replaceChildren();
  const on=box.children[S.frame];if(on)on.scrollIntoView({block:'nearest',inline:'nearest'})}
 function thumb(i){const b=$('#frames').children[i];if(b)drawThumb(i,b.querySelector('canvas'),true)}
 function thumbAll(){S.proj.frames.forEach((f,i)=>thumb(i))}
-function selFrame(i){const P=S.proj;i=clamp(i,0,P.frames.length-1);if(i===S.frame)return;S.frame=i;renderFrames();renderLayers();req()}
-function layerOp(op){const P=S.proj,n=P.layers.length,i=S.layer;
+function selFrame(i){if(S.ol)endOutline();const P=S.proj;i=clamp(i,0,P.frames.length-1);if(i===S.frame)return;S.frame=i;renderFrames();renderLayers();req()}
+function layerOp(op){if(S.ol)endOutline();const P=S.proj,n=P.layers.length,i=S.layer;
  if(op==='del'&&n<2)return;if(op==='up'&&i>=n-1)return;if(op==='down'&&i<=0)return;
  pushUndo();
  if(op==='add'||op==='dup'){const k=i+1;let num=n+1;while(P.layers.some(l=>l.name==='Ebene '+num))num++;P.layers.splice(k,0,{name:op==='dup'?(P.layers[i].name+' Kopie').slice(0,40):'Ebene '+num,visible:true});P.frames.forEach(f=>f.cells.splice(k,0,op==='dup'?f.cells[i].slice():newCell(P.w,P.h)));S.layer=k}
@@ -605,7 +631,7 @@ function layerOp(op){const P=S.proj,n=P.layers.length,i=S.layer;
  else if(op==='up'||op==='down'){const j=op==='up'?i+1:i-1;[P.layers[i],P.layers[j]]=[P.layers[j],P.layers[i]];P.frames.forEach(f=>{[f.cells[i],f.cells[j]]=[f.cells[j],f.cells[i]]});S.layer=j}
  else if(op==='clear'){const a=cur();a.fill(0);markDirty(a)}
  afterStruct()}
-function frameOp(op){const P=S.proj,n=P.frames.length,i=S.frame;
+function frameOp(op){if(S.ol)endOutline();const P=S.proj,n=P.frames.length,i=S.frame;
  if(op==='del'&&n<2)return;if(op==='left'&&i===0)return;if(op==='right'&&i>=n-1)return;
  if((op==='add'||op==='dup')&&n>=256){toast('Maximal 256 Frames');return}
  pushUndo();
@@ -647,13 +673,14 @@ function resizeDialog(){const P=S.proj;let anchor='c';openModal('Leinwand-Größ
    P.frames.forEach(f=>{f.cells=f.cells.map(a=>{const n=newCell(W,H);for(let y=0;y<P.h;y++)for(let x=0;x<P.w;x++){const tx=x+ox,ty=y+oy;if(tx<0||ty<0||tx>=W||ty>=H)continue;const s=(y*P.w+x)*4,d=(ty*W+tx)*4;n[d]=a[s];n[d+1]=a[s+1];n[d+2]=a[s+2];n[d+3]=a[s+3]}return n})});
    P.w=W;P.h=H;S.sel=null;updSelBar();closeModal();fit();afterStruct()}}}),el('button',{className:'b ghost',textContent:'Abbrechen',on:{click:closeModal}})))})}
 
-const VERSION='11 (Rad radiert)';
+const VERSION='12 (Outline)';
 function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('p',{className:'mute',textContent:'Version '+VERSION}));m.append(el('dl',{className:'help',html:
  '<dt>Tablet mit Stift</dt><dd>Der Stift malt. Sobald ein Stift erkannt ist, verschieben Finger nur noch die Ansicht, so stört die aufgelegte Hand nicht. Umschalten oben mit „Finger malt / schiebt“.</dd>'+
  '<dt>Gesten</dt><dd>Zwei Finger: zoomen und verschieben. Zwei Finger kurz tippen: Rückgängig.</dd>'+
  '<dt>Am PC</dt><dd>Mausrad zoomt, mittlere Maustaste (Rad drücken) radiert, rechte Maustaste oder gedrückte Leertaste verschiebt. Alt + Klick nimmt eine Farbe auf. Tasten: B Stift, E Radierer, G Füllen, I Pipette, L Linie, R Rechteck, O Ellipse, M Verschieben, [ ] Pinselgröße, Pfeiltasten Frames, 0 Einpassen, Strg+Z / Strg+Y.</dd>'+
  '<dt>Auswahl, Kopieren, Einfügen</dt><dd>Mit Lasso (S) umfährst du einen Bereich frei, mit Rechteck-Auswahl (Q) ziehst du einen Kasten. Unten erscheinen Kopieren, Ausschneiden, Löschen. Dann zu einer anderen Ebene oder einem anderen Frame wechseln und Einfügen tippen: das Stück liegt an derselben Stelle wie im Original, lässt sich verschieben und spiegeln und wird mit Fertig festgesetzt. Mit Verschieben (M) bewegst du eine Auswahl direkt. Kopiert wird immer aus der aktiven Ebene. Strg+C, Strg+X, Strg+V, Strg+A, Entf, Enter und Esc gehen am PC auch.</dd>'+
  '<dt>Paletten aus Dateien</dt><dd>Unter Palette › Aus Datei lädst du Paletten als GIMP .gpl, .hex, Paint.NET .txt, JASC .pal, Pixelorama .json oder als Bild (z. B. Paletten-PNG von Lospec). Du kannst die Palette ersetzen oder anhängen.</dd><dt>Speichern</dt><dd>Gespeichert wird automatisch kurz nach jeder Änderung. Der Speichern-Knopf oben (Strg+S) speichert sofort; ein Punkt darauf zeigt, dass noch etwas offen ist.</dd>'+
+ '<dt>Outline</dt><dd>Der Outline-Knopf unten in der Werkzeugleiste (Taste K) zieht einen 1-Pixel-Rand in der aktuellen Farbe um alles, was auf der aktiven Ebene gemalt ist. Ist etwas ausgewählt, nur um die Auswahl. Danach unten wählen: ohne Ecken (klassisch) oder mit Ecken, nur dieser Frame oder alle Frames. Eine andere Farbe antippen färbt die Outline sofort um. Fertig übernimmt, Rückgängig nimmt sie weg. Tipp: Outline auf eine eigene Ebene legen, indem du die Figur kopierst.</dd>'+
  '<dt>Kachel</dt><dd>Zeigt die Zeichnung 3×3 wiederholt. Wer über den Rand malt, landet auf der gegenüberliegenden Seite. Ideal für nahtlose Boden- und Wandkacheln im RPG.</dd>'+
  '<dt>Raster und Hintergrund</dt><dd>Feines Pixelraster ab etwa 6-fachem Zoom, dazu kräftigere Linien im Kachel-Raster des Projekts. Das Raster stellst du unter Projekte › Größe und Raster ein. Das Schachbrett im Hintergrund folgt den Pixeln; wem es zu unruhig ist, schaltet oben auf Hell oder Dunkel.</dd><dt>Farben und Ebenen</dt><dd>Das Farbfeld in der Werkzeugleiste klappt die Farben und Ebenen ein und aus, so hast du mehr Platz zum Zeichnen.</dd>'+
  '<dt>Pixel-perfekt</dt><dd>Entfernt beim Freihand-Zeichnen mit 1 Pixel die doppelten Ecken, damit Linien sauber treppig bleiben.</dd>'+
@@ -684,7 +711,7 @@ function buildSheet(kind,scale,cols){const P=S.proj,c=document.createElement('ca
  if(kind==='frame'){c.width=P.w*scale;c.height=P.h*scale;x.imageSmoothingEnabled=false;x.drawImage(composite(S.frame),0,0,c.width,c.height);return c}
  const n=P.frames.length;cols=clamp(cols,1,n);const rows=Math.ceil(n/cols);c.width=P.w*scale*cols;c.height=P.h*scale*rows;x.imageSmoothingEnabled=false;
  for(let i=0;i<n;i++)x.drawImage(composite(i),(i%cols)*P.w*scale,Math.floor(i/cols)*P.h*scale,P.w*scale,P.h*scale);return c}
-function exportDialog(){if(S.float)commitFloat();const P=S.proj;let kind=P.frames.length>1?'sheet':'frame',scale=1,cols=P.frames.length,blob=null,fname='';
+function exportDialog(){if(S.ol)endOutline();if(S.float)commitFloat();const P=S.proj;let kind=P.frames.length>1?'sheet':'frame',scale=1,cols=P.frames.length,blob=null,fname='';
  openModal('Exportieren',m=>{
   const prev=el('div',{className:'exprev chk'}),info=el('p',{className:'mute'});
   const colsIn=el('input',{className:'in',id:'excols',type:'number',min:1,max:P.frames.length,value:cols,on:{input:e=>{cols=clamp(+e.target.value|0||1,1,P.frames.length);upd()}}});
@@ -796,7 +823,7 @@ async function initCloud(){
  try{const[db,user]=await Promise.all([c.use('db'),c.use('user')]);if(!db||!user){status('Nur auf diesem Gerät');return}
   const id=await user.id();if(!id){status('Nur auf diesem Gerät');return}
   cloud=db.collection('data/users/'+id);await syncFromCloud()}catch(e){status('Nur auf diesem Gerät')}}
-function setProject(P){S.proj=P;S.sel=null;S.float=null;S.lasso=null;if($('#selbar'))updSelBar();S.frame=0;S.layer=P.layers.length-1;U.length=0;R.length=0;S.unsaved=false;S.pristine=false;
+function setProject(P){S.proj=P;S.ol=null;S.sel=null;S.float=null;S.lasso=null;if($('#selbar'))updSelBar();S.frame=0;S.layer=P.layers.length-1;U.length=0;R.length=0;S.unsaved=false;S.pristine=false;
  try{localStorage.setItem('pw.last',P.id)}catch(e){}
  $('#pname').textContent=P.name;if(S.playing)setPlay(true);renderPalette();renderLayers();renderFrames();updUndo();setColor(S.color);S.fitted=false;fit()}
 
