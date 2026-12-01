@@ -237,6 +237,7 @@ const I={
  outline:'<rect x="8" y="8" width="8" height="8" fill="currentColor" stroke="none"/><rect x="4" y="4" width="16" height="16" rx="1"/>',
  mx:'<path d="M12 3v18" stroke-dasharray="2 3"/><path d="M9 7l-5 5 5 5z"/><path d="M15 7l5 5-5 5z"/>',
  my:'<path d="M3 12h18" stroke-dasharray="2 3"/><path d="M7 9l5-5 5 5z"/><path d="M7 15l5 5 5-5z"/>',
+ qe:'<path d="M3 21l1.2-4.4L13 7.8l3.2 3.2L7.4 19.8z"/><path d="M17.5 2.5l-2 4h3l-2 4"/><path d="M15 21h6"/>',
  pp:'<path d="M4 19h4v-4h4v-4h4V7h4"/>',
  filled:'<rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/>',
  undo:'<path d="M9 15L4 10l5-5"/><path d="M4 10h11a5 5 0 0 1 0 10h-3"/>',
@@ -272,9 +273,9 @@ function el(t,p,...k){const e=document.createElement(t);for(const [a,v] of Objec
 const svgEl=n=>{const s=document.createElement('span');s.style.display='contents';s.innerHTML=ic(n);return s};
 
 /* ---------- state ---------- */
-const S={proj:null,frame:0,layer:0,tool:'pencil',prevTool:'pencil',size:1,color:'#181425',pp:true,filled:false,mx:false,my:false,grid:true,tile:false,onion:false,finger:'draw',fingerSet:false,zoom:8,panX:0,panY:0,fitted:false,hover:null,ref:null,refOn:true,refAlpha:.4,playing:false,recent:[],palEdit:false,bg:'chk',side:true,togErase:true,sel:null,float:null,clip:null,lasso:null,ol:null,olCorners:false,refX:0,refY:0,refS:1,refSharp:true,refEdit:false,unsaved:false,pristine:false};
-try{const s=JSON.parse(localStorage.getItem('pw.set')||'{}');for(const k of ['pp','grid','finger','fingerSet','bg','side','togErase'])if(k in s)S[k]=s[k]}catch(e){}
-function saveSet(){try{localStorage.setItem('pw.set',JSON.stringify({pp:S.pp,grid:S.grid,finger:S.finger,fingerSet:S.fingerSet,bg:S.bg,side:S.side,togErase:S.togErase}))}catch(e){}}
+const S={proj:null,frame:0,layer:0,tool:'pencil',prevTool:'pencil',size:1,color:'#181425',pp:true,filled:false,mx:false,my:false,grid:true,tile:false,onion:false,finger:'draw',fingerSet:false,zoom:8,panX:0,panY:0,fitted:false,hover:null,ref:null,refOn:true,refAlpha:.4,playing:false,recent:[],palEdit:false,bg:'chk',side:true,qe:false,sel:null,float:null,clip:null,lasso:null,ol:null,olCorners:false,refX:0,refY:0,refS:1,refSharp:true,refEdit:false,unsaved:false,pristine:false};
+try{const s=JSON.parse(localStorage.getItem('pw.set')||'{}');for(const k of ['pp','grid','finger','fingerSet','bg','side','qe'])if(k in s)S[k]=s[k]}catch(e){}
+function saveSet(){try{localStorage.setItem('pw.set',JSON.stringify({pp:S.pp,grid:S.grid,finger:S.finger,fingerSet:S.fingerSet,bg:S.bg,side:S.side,qe:S.qe}))}catch(e){}}
 let cloud=null,dl=null,idb=null;
 const cv=$('#cv'),ctx=cv.getContext('2d');
 let TC={},chkCache={key:'',c:null};
@@ -419,7 +420,7 @@ function begin(p,e){
  if(e.pointerType==='mouse'&&e.button===1)tool='eraser';
  if(tool==='picker'){st={tool,id:e.pointerId,ptype:e.pointerType};pick(p);return}
  if(!P.layers[S.layer].visible){toast('Diese Ebene ist ausgeblendet');return}
- let match=null;if(tool==='pencil'&&S.togErase){const a=cur(),k=wrap(p.x,p.y),c=rgba(S.color);if(k>=0&&a[k+3]===255&&a[k]===c[0]&&a[k+1]===c[1]&&a[k+2]===c[2]){tool='eraser';match=c}}
+ let match=null;if(tool==='pencil'&&S.qe){const a=cur(),k=wrap(p.x,p.y),c=rgba(S.color);if(k>=0&&a[k+3]===255&&a[k]===c[0]&&a[k+1]===c[1]&&a[k+2]===c[2]){tool='eraser';match=c}}
  pushUndo();
  const a=cur();
  st={tool,a,before:a.slice(),start:p,pts:[],id:e.pointerId,ptype:e.pointerType,col:tool==='eraser'?[0,0,0,0]:rgba(S.color),match};
@@ -563,6 +564,7 @@ window.addEventListener('keydown',e=>{
  if(map[k]){setTool(map[k]);return}
  if(k===' '){spaceDown=true;cv.style.cursor='grab';e.preventDefault();return}
  if(k==='v'){toggleRef();return}
+ if(k==='x'){$('#t-qe').click();return}
  if(k==='['){setSize(S.size-1);return}if(k===']'){setSize(S.size+1);return}
  if(k==='#'){toggle('grid');return}
  if(k==='arrowleft'){selFrame(S.frame-1);return}if(k==='arrowright'){selFrame(S.frame+1);return}
@@ -579,6 +581,7 @@ function buildUI(){
  T.append(el('div',{className:'tsep'}));
  T.append(el('button',{className:'b colb',id:'t-col',title:'Farben und Ebenen ein- oder ausklappen','aria-label':'Farben und Ebenen',on:{click:togglePanel}},el('i',{id:'t-coli'})));
  T.append(el('button',{className:'b sz',id:'sz',title:'Pinselgröße ([ und ])',on:{click:()=>setSize(S.size>=4?1:S.size+1)}}));
+ T.append(el('button',{className:'b',id:'t-qe',title:'Quick Erase: Stift auf gleiche Farbe löscht, nochmal tippen malt wieder (X)',html:ic('qe'),on:{click:()=>{toggle('qe');toast(S.qe?'Quick Erase an: Stift auf gleiche Farbe löscht':'Quick Erase aus: Stift malt immer')}}}));
  T.append(el('button',{className:'b',id:'t-pp',title:'Pixel-perfekt: keine Doppel-Ecken in 1-Pixel-Linien',html:ic('pp'),on:{click:()=>toggle('pp')}}));
  T.append(el('button',{className:'b',id:'t-filled',title:'Formen gefüllt',html:ic('filled'),on:{click:()=>toggle('filled')}}));
  T.append(el('button',{className:'b',id:'t-mx',title:'Spiegeln links/rechts',html:ic('mx'),on:{click:()=>toggle('mx')}}));
@@ -616,8 +619,8 @@ function togglePanel(){if(narrow()){$('#side').classList.toggle('open');return}S
 function applySide(){$('#app').classList.toggle('noside',!S.side);$('#panelBtn').classList.toggle('on',S.side&&!narrow())}
 function setTool(t){if(t==='picker'&&S.tool!=='picker')S.prevTool=S.tool;S.tool=t;for(const[n]of TOOLS)$('#t-'+n).classList.toggle('on',n===t);req()}
 function setSize(n){S.size=clamp(n,1,4);$('#sz').textContent=S.size+'px';req()}
-function toggle(k){S[k]=!S[k];syncToggles();if(k==='tile'&&S.tile){const P=S.proj,W=cv.clientWidth,H=cv.clientHeight,z=Math.min(W/(P.w*2.2),H/(P.h*2.2));if(S.zoom>z){S.zoom=z>=1?Math.floor(z):z;S.panX=Math.round((W-P.w*S.zoom)/2);S.panY=Math.round((H-P.h*S.zoom)/2);updZoom()}}if(k==='pp'||k==='grid')saveSet();req()}
-function syncToggles(){$('#refSet').hidden=!S.ref;$('#finger').title=S.finger==='move'?'Finger schiebt (antippen zum Umschalten)':'Finger malt (antippen zum Umschalten)';for(const k of['pp','filled','mx','my'])$('#t-'+k).classList.toggle('on',S[k]);$('#grid').classList.toggle('on',S.grid);$('#tile').classList.toggle('on',S.tile);$('#onion').classList.toggle('on',S.onion);$('#refBtn').classList.toggle('on',!!(S.ref&&S.refOn));$('#finger').classList.toggle('on',S.finger==='move');$('#flab').textContent=S.finger==='move'?'Finger schiebt':'Finger malt';$('#bglab').textContent=BGS[S.bg]||'Schachbrett'}
+function toggle(k){S[k]=!S[k];syncToggles();if(k==='qe')saveSet();if(k==='tile'&&S.tile){const P=S.proj,W=cv.clientWidth,H=cv.clientHeight,z=Math.min(W/(P.w*2.2),H/(P.h*2.2));if(S.zoom>z){S.zoom=z>=1?Math.floor(z):z;S.panX=Math.round((W-P.w*S.zoom)/2);S.panY=Math.round((H-P.h*S.zoom)/2);updZoom()}}if(k==='pp'||k==='grid')saveSet();req()}
+function syncToggles(){$('#refSet').hidden=!S.ref;$('#finger').title=S.finger==='move'?'Finger schiebt (antippen zum Umschalten)':'Finger malt (antippen zum Umschalten)';for(const k of['pp','qe','filled','mx','my'])$('#t-'+k).classList.toggle('on',S[k]);$('#grid').classList.toggle('on',S.grid);$('#tile').classList.toggle('on',S.tile);$('#onion').classList.toggle('on',S.onion);$('#refBtn').classList.toggle('on',!!(S.ref&&S.refOn));$('#finger').classList.toggle('on',S.finger==='move');$('#flab').textContent=S.finger==='move'?'Finger schiebt':'Finger malt';$('#bglab').textContent=BGS[S.bg]||'Schachbrett'}
 function setFinger(m,manual){S.finger=m;if(manual)S.fingerSet=true;syncToggles();saveSet()}
 function setColor(h,fromUser){h=h.toLowerCase();S.color=h;if(S.ol&&fromUser){S.ol.color=h;applyOutline()}$('#cur').style.background=h;$('#hex').value=h;$('#cpick').value=h;const ci=$('#t-coli');if(ci)ci.style.background=h;document.querySelectorAll('#pal .sw').forEach(b=>b.classList.toggle('on',b.dataset.c===h));if(fromUser&&(S.tool==='eraser'||S.tool==='move'))setTool('pencil')}
 function addRecent(h){S.recent=[h,...S.recent.filter(x=>x!==h)].slice(0,10);const r=$('#recent');r.replaceChildren(...S.recent.map(c=>{const b=el('button',{className:'sw',title:c,on:{click:()=>setColor(c,true)}});b.style.background=c;return b}))}
@@ -665,7 +668,7 @@ function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');cl
 function status(m){$('#st').textContent=m}
 
 /* ---------- modal ---------- */
-function openModal(title,build){const m=$('#mbox');m.replaceChildren(el('h2',{textContent:title}));build(m);$('#modal').hidden=false}
+function openModal(title,build){const m=$('#mbox');m.replaceChildren(el('h2',{textContent:title}));m.append=(...k)=>Element.prototype.append.apply(m,k.filter(x=>x!=null&&x!==false));build(m);$('#modal').hidden=false}
 function closeModal(){$('#modal').hidden=true;$('#mbox').replaceChildren()}
 function seg(opts,val,cb){const w=el('div',{className:'seg'});const btns=opts.map(([v,l])=>{const b=el('button',{className:'b'+(String(v)===String(val)?' on':''),textContent:l,on:{click:()=>{btns.forEach(x=>x.classList.remove('on'));b.classList.add('on');cb(v)}}});return b});w.append(...btns);return w}
 function field(label,input){return[el('label',{className:'f',htmlFor:input.id,textContent:label}),input]}
@@ -689,17 +692,15 @@ function resizeDialog(){const P=S.proj;let anchor='c';openModal('Leinwand-Größ
    P.frames.forEach(f=>{f.cells=f.cells.map(a=>{const n=newCell(W,H);for(let y=0;y<P.h;y++)for(let x=0;x<P.w;x++){const tx=x+ox,ty=y+oy;if(tx<0||ty<0||tx>=W||ty>=H)continue;const s=(y*P.w+x)*4,d=(ty*W+tx)*4;n[d]=a[s];n[d+1]=a[s+1];n[d+2]=a[s+2];n[d+3]=a[s+3]}return n})});
    P.w=W;P.h=H;S.sel=null;updSelBar();closeModal();fit();afterStruct()}}}),el('button',{className:'b ghost',textContent:'Abbrechen',on:{click:closeModal}})))})}
 
-const VERSION='17 (Pixel-Lasso)';
-function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('p',{className:'mute',textContent:'Version '+VERSION}));
- const cb=el('input',{type:'checkbox',id:'togerase',checked:S.togErase,style:'width:22px;height:22px',on:{change:e=>{S.togErase=e.target.checked;saveSet()}}});
- m.append(el('label',{htmlFor:'togerase',style:'display:flex;gap:10px;align-items:center;margin:6px 0 4px;cursor:pointer'},cb,el('span',{textContent:'Stift löscht Pixel in gleicher Farbe (nochmal tippen malt wieder)'})));m.append(el('dl',{className:'help',html:
+const VERSION='18 (Quick-Erase-Schalter)';
+function helpDialog(){openModal('So funktioniert Pixelwerk',m=>{m.append(el('p',{className:'mute'},'Version '+VERSION+' · ',el('a',{href:'https://github.com/Ausruster/Pixel-Art-App#readme',target:'_blank',rel:'noopener',textContent:'Ausführliche Anleitung mit Bildern'})));m.append(el('dl',{className:'help',html:
  '<dt>Tablet mit Stift</dt><dd>Der Stift malt. Sobald ein Stift erkannt ist, verschieben Finger nur noch die Ansicht, so stört die aufgelegte Hand nicht. Umschalten oben mit „Finger malt / schiebt“.</dd>'+
  '<dt>Gesten</dt><dd>Zwei Finger: zoomen und verschieben. Zwei Finger kurz tippen: Rückgängig.</dd>'+
  '<dt>Am PC</dt><dd>Mausrad zoomt, mittlere Maustaste (Rad drücken) radiert, rechte Maustaste oder gedrückte Leertaste verschiebt. Alt + Klick nimmt eine Farbe auf. Tasten: B Stift, E Radierer, G Füllen, I Pipette, L Linie, R Rechteck, O Ellipse, M Verschieben, [ ] Pinselgröße, Pfeiltasten Frames, 0 Einpassen, Strg+Z / Strg+Y.</dd>'+
  '<dt>Auswahl, Kopieren, Einfügen</dt><dd>Mit Lasso (S) umfährst du einen Bereich frei; jeder Pixel, den die Linie auch nur streift, gehört dazu, und du siehst beim Ziehen direkt die gewählten Kästchen; mit Rechteck-Auswahl (Q) ziehst du einen Kasten. Unten erscheinen Kopieren, Ausschneiden, Löschen. Dann zu einer anderen Ebene oder einem anderen Frame wechseln und Einfügen tippen: das Stück liegt an derselben Stelle wie im Original, lässt sich verschieben und spiegeln und wird mit Fertig festgesetzt. In die Auswahl hineintippen und ziehen verschiebt sie direkt, ohne Ausschneiden; Bewegen / Drehen hebt sie an, dann kannst du um 10° oder 90° drehen und spiegeln. Gedreht wird immer vom Original aus, mehrfaches Drehen verschlechtert die Pixel also nicht. Mit Verschieben (M) geht das ebenfalls. Kopiert wird immer aus der aktiven Ebene. Strg+C, Strg+X, Strg+V, Strg+A, Entf, Enter und Esc gehen am PC auch.</dd>'+
  '<dt>Paletten aus Dateien</dt><dd>Unter Palette › Aus Datei lädst du Paletten als GIMP .gpl, .hex, Paint.NET .txt, JASC .pal, Pixelorama .json oder als Bild (z. B. Paletten-PNG von Lospec). Du kannst die Palette ersetzen oder anhängen.</dd><dt>Speichern</dt><dd>Gespeichert wird automatisch kurz nach jeder Änderung. Der Speichern-Knopf oben (Strg+S) speichert sofort; ein Punkt darauf zeigt, dass noch etwas offen ist.</dd>'+
  '<dt>Outline</dt><dd>Der Outline-Knopf unten in der Werkzeugleiste (Taste K) zieht einen 1-Pixel-Rand in der aktuellen Farbe um alles, was auf der aktiven Ebene gemalt ist. Ist etwas ausgewählt, nur um die Auswahl. Danach unten wählen: ohne Ecken (klassisch) oder mit Ecken, nur dieser Frame oder alle Frames. Eine andere Farbe antippen färbt die Outline sofort um. Fertig übernimmt, Rückgängig nimmt sie weg. Tipp: Outline auf eine eigene Ebene legen, indem du die Figur kopierst.</dd>'+
- '<dt>Stift löscht gleiche Farbe</dt><dd>Tippst du mit dem Stift auf einen Pixel, der schon genau deine Farbe hat, wird er gelöscht; nochmal tippen malt ihn wieder. Ziehst du dabei, löscht der Strich nur Pixel in dieser Farbe. Abschalten kannst du das oben in dieser Hilfe.</dd>'+
+ '<dt>Quick Erase</dt><dd>Schalter mit dem Blitz-Stift in der Werkzeugleiste (Taste X). Ist er an, löscht der Stift einen Pixel, der schon genau deine Farbe hat; nochmal tippen malt ihn wieder. Ziehst du dabei, löscht der Strich nur Pixel in dieser Farbe. Ist er aus, malt der Stift immer.</dd>'+
  '<dt>Kachel</dt><dd>Zeigt die Zeichnung 3×3 wiederholt. Wer über den Rand malt, landet auf der gegenüberliegenden Seite. Ideal für nahtlose Boden- und Wandkacheln im RPG.</dd>'+
  '<dt>Raster und Hintergrund</dt><dd>Feines Pixelraster ab etwa 6-fachem Zoom, dazu kräftigere Linien im Kachel-Raster des Projekts. Das Raster stellst du unter Projekte › Größe und Raster ein. Das Schachbrett im Hintergrund folgt den Pixeln; wem es zu unruhig ist, schaltet oben auf Hell oder Dunkel.</dd><dt>Farben und Ebenen</dt><dd>Das Farbfeld in der Werkzeugleiste klappt die Farben und Ebenen ein und aus, so hast du mehr Platz zum Zeichnen.</dd>'+
  '<dt>Pixel-perfekt</dt><dd>Entfernt beim Freihand-Zeichnen mit 1 Pixel die doppelten Ecken, damit Linien sauber treppig bleiben.</dd>'+
